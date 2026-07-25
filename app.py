@@ -232,32 +232,28 @@ def load_cross_reference_lookup():
 
     cross_lookup = {}
 
-    for file in [
-        "cros.ref.xlsx"
-    ]:
-        try:
-            df = pd.read_excel(
-                file,
-                sheet_name=0,
-                dtype=str,
-                engine="openpyxl"
-            ).fillna("")
+    try:
+        df = pd.read_csv(
+            "cross_ref_database.csv",
+            dtype=str,
+            encoding="utf-8-sig"
+        ).fillna("")
 
-            if "Item No." not in df.columns:
-                continue
+    except Exception:
+        return {}
 
-            if "Cross-Reference No." not in df.columns:
-                continue
+    if "Item No." not in df.columns:
+        return {}
 
-            for _, row in df.iterrows():
-                cross_lookup[
-                    normalize_key(row["Item No."])
-                ] = clean_text(
-                    row["Cross-Reference No."]
-                )
+    if "Cross-Reference No." not in df.columns:
+        return {}
 
-        except Exception:
-            pass
+    cross_lookup = dict(
+        zip(
+            df["Item No."].map(normalize_key),
+            df["Cross-Reference No."].map(clean_text)
+        )
+    )
 
     return cross_lookup
 
