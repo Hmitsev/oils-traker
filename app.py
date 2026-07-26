@@ -232,28 +232,52 @@ def load_cross_reference_lookup():
 
     cross_lookup = {}
 
-    try:
-        df = pd.read_csv(
-            "cross_ref_database.csv",
-            dtype=str,
-            encoding="utf-8-sig"
-        ).fillna("")
+    csv_files = [
+        "cross_ref_1.csv",
+        "cross_ref_2.csv",
+        "cross_ref_3.csv"
+    ]
 
-    except Exception:
-        return {}
+    for file in csv_files:
 
-    if "Item No." not in df.columns:
-        return {}
+        if not os.path.exists(file):
+            continue
 
-    if "Cross-Reference No." not in df.columns:
-        return {}
+        try:
+            df = pd.read_csv(
+                file,
+                dtype=str,
+                keep_default_na=False,
+                encoding="utf-8-sig"
+            )
 
-    cross_lookup = dict(
-        zip(
-            df["Item No."].map(normalize_key),
-            df["Cross-Reference No."].map(clean_text)
+        except Exception:
+            continue
+
+        if "Item No." not in df.columns:
+            continue
+
+        if "Cross-Reference No." not in df.columns:
+            continue
+
+        df = df[["Item No.", "Cross-Reference No."]].copy()
+
+        df["Item No."] = df["Item No."].map(normalize_key)
+        df["Cross-Reference No."] = df["Cross-Reference No."].map(clean_text)
+
+        df = df[
+            (df["Item No."].astype(str).str.strip() != "") &
+            (df["Cross-Reference No."].astype(str).str.strip() != "")
+        ]
+
+        cross_lookup.update(
+            dict(
+                zip(
+                    df["Item No."],
+                    df["Cross-Reference No."]
+                )
+            )
         )
-    )
 
     return cross_lookup
 
