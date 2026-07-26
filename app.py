@@ -750,7 +750,7 @@ def read_new_claims_upload(uploaded_file):
 
         return "0"
 
-    # ==================================================
+        # ==================================================
     # ОСНОВНА ТАБЛИЦА
     # ==================================================
 
@@ -783,7 +783,7 @@ def read_new_claims_upload(uploaded_file):
 
     # ==================================================
     # Ref. Number SUPPLIER
-    # Първо търсим по Вътрешен номер в cros.ref файловете.
+    # Първо търсим по Вътрешен номер в cross_ref CSV файловете.
     # Ако няма намерен cross reference, оставяме Supplier Ref Num от Sheet1.
     # ==================================================
 
@@ -805,15 +805,186 @@ def read_new_claims_upload(uploaded_file):
 
     result["Price"] = sheet1["Price per Invoice"]
 
+    # QTY идва от Sheet1 Quantity
     result["QTY"] = sheet1["Quantity"]
 
+    # Difference идва от лист Разлики -> Quantity
     result["Difference"] = sheet1.apply(
         get_difference_for_row,
         axis=1
     )
 
+    # ==================================================
+    # ДОБАВЯНЕ НА РЕДОВЕ ОТ "Разлики", КОИТО ЛИПСВАТ В Sheet1
+    # Пример: плюс артикули, които са с QTY 0 по фактура.
+    # QTY = 0
+    # Difference = Quantity от лист Разлики
+    # Received QTY = QTY + Difference
+    # ==================================================
+
+    def get_row_value(row, col_name, default=""):
+        value = row.get(col_name, default)
+
+        if isinstance(value, pd.Series):
+            if len(value) == 0:
+                return default
+            return value.iloc[0]
+
+        return value
+
+    sheet1_keys_full = set()
+    sheet1_keys_internal = set()
+
+    for _, sheet1_row in sheet1.iterrows():
+        sheet1_internal = normalize_key(
+            sheet1_row.get("Item No", "")
+        )
+
+        sheet1_active = normalize_key(
+            sheet1_row.get("Active No", "")
+        )
+
+        sheet1_full_key = sheet1_internal + "||" + sheet1_active
+
+        if sheet1_internal or sheet1_active:
+            sheet1_keys_full.add(sheet1_full_key)
+
+        if sheet1_internal:
+            sheet1_keys_internal.add(sheet1_internal)
+
+    extra_rows = []
+
+    for _, diff_row in diff_sheet.iterrows():
+
+        diff_internal = normalize_key(
+            get_row_value(diff_row, "Вътрешен №", "")
+        )
+
+        diff_active = normalize_key(
+            get_row_value(diff_row, "Активен №", "")
+        )
+
+        diff_full_key = diff_internal + "||" + diff_active
+
+        already_in_sheet1 = False
+
+        if diff_full_key in sheet1_keys_full:
+            already_in_sheet1 = True
+
+        if diff_internal and diff_internal in sheet1_keys_internal:
+            already_in_sheet1 = True
+
+        if already_in_sheet1:
+            continue
+
+        diff_supplier = clean_text(
+            get_row_value(diff_row, "Доставчик", "")
+        )
+
+        diff_vendor_no = clean_text(
+            get_row_value(diff_row, "Доставчик №", "")
+        )
+
+        diff_receipt_no = clean_text(
+            get_row_value(diff_row, "Номер прием", "")
+        )
+
+        diff_quantity = clean_text(
+            get_row_value(diff_row, "Quantity", "")
+        )
+
+        diff_delivery_no = clean_text(
+            get_row_value(diff_row, "Доставка №", "")
+        )
+
+        extra_row = {}
+
+        for col in DIFFERENCES_COLUMNS:
+            extra_row[col] = ""
+
+        extra_row["Склад за дост."] = "B01"
+
+        extra_row["Доставчик"] = diff_supplier
+
+        extra_row["Vendor No"] = diff_vendor_no
+
+        extra_row["Начин на подаване"] = submit_lookup.get(
+            diff_supplier.strip().upper(),
+            ""
+        )
+
+        extra_row["Номер прием"] = diff_receipt_no
+
+        extra_row["Вътрешен номер"] = clean_text(
+            get_row_value(diff_row, "Вътрешен №", "")
+        )
+
+        extra_row["Активен номер"] = clean_text(
+            get_row_value(diff_row, "Активен №", "")
+        )
+
+        extra_row["Delivery No"] = diff_delivery_no
+
+        extra_row["Invoice No"] = ""
+
+        extra_row["Invoice Date"] = ""
+
+        extra_row["Ref. Number SUPPLIER"] = cross_ref_lookup.get(
+            diff_internal,
+            ""
+        )
+
+        extra_row["Price"] = ""
+
+        # Когато редът липсва в Sheet1, QTY по фактура е 0
+        extra_row["QTY"] = "0"
+
+        # Difference идва от лист Разлики
+        extra_row["Difference"] = diff_quantity
+
+        extra_row["Дата на подаване"] = datetime.now().strftime("%d.%m.%Y")
+
+        extra_row["СТАТУС - Попълва се от централата!"] = "Нова"
+
+        extra_row["№ документа за разлики"] = ""
+
+        extra_row["Дата на обработка на докумнет"] = ""
+
+        extra_row["Receipt Date"] = clean_text(
+            get_row_value(diff_row, "Прием генериран на", "")
+        )
+
+        extra_row["Brand"] = ""
+
+        extra_row["PM Responsible"] = ""
+
+        extra_row["Допълнителен коментар"] = clean_text(
+            get_row_value(diff_row, "Коментар", "")
+        )
+
+        extra_rows.append(extra_row)
+
+    if extra_rows:
+        extra_df = pd.DataFrame(extra_rows)
+        result = pd.concat(
+            [result, extra_df],
+            ignore_index=True
+        )
+
+    # ==================================================
+    # Diff Status
+    # ==================================================
+
     result["Diff Status"] = result["Difference"].apply(
-        lambda x: "🔴 минус" if str(x).strip().startswith("-") else "🟢 плюс"
+        lambda x: (
+            "🔴 минус"
+            if str(x).strip().startswith("-")
+            else (
+                "🟢 плюс"
+                if str(x).strip() not in ["", "0"]
+                else ""
+            )
+        )
     )
 
     # ==================================================
@@ -836,6 +1007,7 @@ def read_new_claims_upload(uploaded_file):
 
     # ==================================================
     # Стойност тотал от Нави = Price × ABS(Difference)
+    # Ако Price е празно при добавен ред от Разлики, стойността става 0.
     # ==================================================
 
     price_num = pd.to_numeric(
@@ -852,21 +1024,17 @@ def read_new_claims_upload(uploaded_file):
         price_num * difference_abs
     ).round(2)
 
-    result["Дата на подаване"] = datetime.now().strftime("%d.%m.%Y")
+    result["Дата на подаване"] = result["Дата на подаване"].apply(
+        lambda x: datetime.now().strftime("%d.%m.%Y")
+        if clean_text(x) == ""
+        else x
+    )
 
-    result["СТАТУС - Попълва се от централата!"] = "Нова"
-
-    result["№ документа за разлики"] = ""
-
-    result["Дата на обработка на докумнет"] = ""
-
-    result["Receipt Date"] = sheet1.get("Receipt Date", "")
-
-    result["Brand"] = sheet1.get("Brand", "")
-
-    result["PM Responsible"] = sheet1.get("PM Responsible", "")
-
-    result["Допълнителен коментар"] = ""
+    result["СТАТУС - Попълва се от централата!"] = result[
+        "СТАТУС - Попълва се от централата!"
+    ].apply(
+        lambda x: "Нова" if clean_text(x) == "" else x
+    )
 
     for col in DIFFERENCES_COLUMNS:
         if col not in result.columns:
