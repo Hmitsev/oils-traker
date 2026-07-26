@@ -1012,7 +1012,7 @@ def read_new_claims_upload(uploaded_file):
         qty_num + diff_num
     )
 
-    # ==================================================
+        # ==================================================
     # Стойност тотал от Нави = Price × ABS(Difference)
     # Ако Price е празно при добавен ред от Разлики, стойността става 0.
     # ==================================================
@@ -1051,6 +1051,41 @@ def read_new_claims_upload(uploaded_file):
 
     result = clean_dataframe_as_text(result)
 
+    # ==================================================
+    # КРИТИЧНО:
+    # Принуждаваме тези колони да останат TEXT
+    # ==================================================
+
+    result["Ref. Number SUPPLIER"] = (
+        result["Ref. Number SUPPLIER"]
+        .astype(str)
+        .str.strip()
+    )
+
+    result["Invoice No"] = (
+        result["Invoice No"]
+        .astype(str)
+        .str.strip()
+    )
+
+    result["Delivery No"] = (
+        result["Delivery No"]
+        .astype(str)
+        .str.strip()
+    )
+
+    result["Вътрешен номер"] = (
+        result["Вътрешен номер"]
+        .astype(str)
+        .str.strip()
+    )
+
+    result["Активен номер"] = (
+        result["Активен номер"]
+        .astype(str)
+        .str.strip()
+    )
+
     result = result[
         (result["Вътрешен номер"].astype(str).str.strip() != "") |
         (result["Активен номер"].astype(str).str.strip() != "")
@@ -1064,8 +1099,6 @@ def to_tsv(df):
         return ""
 
     return df.to_csv(index=False, sep="\t")
-
-
 # ======================================================
 # STATE
 # ======================================================
