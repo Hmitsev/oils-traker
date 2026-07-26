@@ -805,21 +805,21 @@ def read_new_claims_upload(uploaded_file):
 
     result["Price"] = sheet1["Price per Invoice"]
 
-# QTY идва от Sheet1 Quantity
-result["QTY"] = sheet1["Quantity"]
+   # QTY идва от Sheet1 Quantity
+    result["QTY"] = sheet1["Quantity"]
 
-# Последни колони от Sheet1
-result["Receipt Date"] = sheet1.get("Receipt Date", "")
+    # Последни колони от Sheet1
+    result["Receipt Date"] = sheet1.get("Receipt Date", "")
 
-result["Brand"] = sheet1.get("Brand", "")
+    result["Brand"] = sheet1.get("Brand", "")
 
-result["PM Responsible"] = sheet1.get("PM Responsible", "")
+    result["PM Responsible"] = sheet1.get("PM Responsible", "")
 
-# Difference идва от лист Разлики -> Quantity
-result["Difference"] = sheet1.apply(
-    get_difference_for_row,
-    axis=1
-)
+    # Difference идва от лист Разлики -> Quantity
+    result["Difference"] = sheet1.apply(
+     get_difference_for_row,
+     axis=1
+    )
 
     # ==================================================
     # ДОБАВЯНЕ НА РЕДОВЕ ОТ "Разлики", КОИТО ЛИПСВАТ В Sheet1
