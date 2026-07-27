@@ -1306,7 +1306,7 @@ if st.session_state.page == "Разлики":
 
     if vendor_filter != "Всички":
         view_df = view_df[
-            view_df["Доставчик"] == vendor_filter
+            view_df["Vendor No"] == vendor_filter
         ]
 
     if status_filter != "Всички":
@@ -1318,7 +1318,7 @@ if st.session_state.page == "Разлики":
 
     if pm_filter != "Всички":
         view_df = view_df[
-            view_df["PM Responsible"] == pm_filter
+            view_df["Diff Status"] == pm_filter
         ]
 
     if diff_filter == "Плюс":
