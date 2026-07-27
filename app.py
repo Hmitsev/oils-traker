@@ -1432,7 +1432,7 @@ if st.session_state.page == "Разлики":
 
             st.rerun()
 
-    # ==================================================
+        # ==================================================
     # INSERT ROW BELOW
     # ==================================================
 
@@ -1440,12 +1440,18 @@ if st.session_state.page == "Разлики":
 
     st.subheader("➕ Добавяне на празен ред")
 
+    row_count = max(
+        1,
+        len(st.session_state.differences_df)
+    )
+
     insert_after_row = st.number_input(
         "Добави след ред №",
         min_value=1,
-        max_value=max(1, len(st.session_state.differences_df)),
-        value=len(st.session_state.differences_df),
-        step=1
+        max_value=row_count,
+        value=row_count,
+        step=1,
+        key="insert_after_row_input"
     )
 
     if st.button("➕ Вмъкни празен ред"):
@@ -1454,9 +1460,13 @@ if st.session_state.page == "Разлики":
             [{col: "" for col in DIFFERENCES_COLUMNS}]
         )
 
-        top_part = st.session_state.differences_df.iloc[:insert_after_row]
+        top_part = st.session_state.differences_df.iloc[
+            :insert_after_row
+        ]
 
-        bottom_part = st.session_state.differences_df.iloc[insert_after_row:]
+        bottom_part = st.session_state.differences_df.iloc[
+            insert_after_row:
+        ]
 
         st.session_state.undo_stack.append(
             st.session_state.differences_df.copy()
@@ -1479,7 +1489,7 @@ if st.session_state.page == "Разлики":
             f"Добавен е нов празен ред след ред {insert_after_row}"
         )
 
-        st.rerun()           
+        st.rerun()
 # ======================================================
 # PAGE: NEW CLAIMS
 # ======================================================
