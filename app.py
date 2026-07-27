@@ -1258,148 +1258,62 @@ if st.session_state.page == "Разлики":
     # FILTERS
     # ==================================================
 
-    f1, f2, f3, f4 = st.columns(4)
+    f1, f2, f3 = st.columns(3)
 
     with f1:
-        vendor_filter = st.selectbox(
-            "🏢 Доставчик",
+        diff_status_filter = st.selectbox(
+            "➕➖ Diff Status",
             ["Всички"] + sorted(
-                differences_df["Доставчик"]
+                view_df["Diff Status"]
                 .fillna("")
                 .astype(str)
                 .unique()
                 .tolist()
-            )
+            ),
+            key="filter_diff_status"
         )
 
     with f2:
-        status_filter = st.selectbox(
-            "📌 Статус",
+        vendor_filter = st.selectbox(
+            "🏢 Vendor No",
             ["Всички"] + sorted(
-                differences_df[
-                    "СТАТУС - Попълва се от централата!"
-                ]
+                view_df["Vendor No"]
                 .fillna("")
                 .astype(str)
                 .unique()
                 .tolist()
-            )
+            ),
+            key="filter_vendor_no"
         )
 
     with f3:
-        pm_filter = st.selectbox(
-            "👤 PM Responsible",
+        central_status_filter = st.selectbox(
+            "📌 Статус",
             ["Всички"] + sorted(
-                differences_df["PM Responsible"]
+                view_df["СТАТУС - Попълва се от централата!"]
                 .fillna("")
                 .astype(str)
                 .unique()
                 .tolist()
-            )
+            ),
+            key="filter_central_status"
         )
 
-    with f4:
-        diff_filter = st.selectbox(
-            "➕➖ Тип разлика",
-            ["Всички", "Плюс", "Минус"]
-        )
+    if diff_status_filter != "Всички":
+        view_df = view_df[
+            view_df["Diff Status"] == diff_status_filter
+        ]
 
     if vendor_filter != "Всички":
         view_df = view_df[
             view_df["Vendor No"] == vendor_filter
         ]
 
-    if status_filter != "Всички":
+    if central_status_filter != "Всички":
         view_df = view_df[
-            view_df[
-                "СТАТУС - Попълва се от централата!"
-            ] == status_filter
+            view_df["СТАТУС - Попълва се от централата!"]
+            == central_status_filter
         ]
-
-    if pm_filter != "Всички":
-        view_df = view_df[
-            view_df["Diff Status"] == pm_filter
-        ]
-
-    if diff_filter == "Плюс":
-        view_df = view_df[
-            safe_numeric(view_df["Difference"]) > 0
-        ]
-
-    elif diff_filter == "Минус":
-        view_df = view_df[
-            safe_numeric(view_df["Difference"]) < 0
-        ]
-
-    if search.strip():
-
-        search_value = search.strip().lower()
-
-        mask = view_df.apply(
-            lambda row: row.astype(str)
-            .str.lower()
-            .str.contains(search_value, na=False)
-            .any(),
-            axis=1
-        )
-
-        view_df = view_df[mask]
-
-    u1, u2, u3 = st.columns([1, 1, 8])
-
-    with u1:
-        if st.button("⬅️ Undo"):
-
-            if st.session_state.undo_stack:
-
-                st.session_state.redo_stack.append(
-                    st.session_state.differences_df.copy()
-                )
-
-                st.session_state.differences_df = (
-                    st.session_state.undo_stack.pop()
-                )
-
-                save_differences_database(
-                    st.session_state.differences_df
-                )
-
-                st.rerun()
-
-    with u2:
-        if st.button("➡️ Redo"):
-
-            if st.session_state.redo_stack:
-
-                st.session_state.undo_stack.append(
-                    st.session_state.differences_df.copy()
-                )
-
-                st.session_state.differences_df = (
-                    st.session_state.redo_stack.pop()
-                )
-
-                save_differences_database(
-                    st.session_state.differences_df
-                )
-
-                st.rerun()
-
-    edited_df = st.data_editor(
-        view_df,
-        use_container_width=True,
-        hide_index=True,
-        num_rows="dynamic",
-        column_config={
-            "СТАТУС - Попълва се от централата!":
-            st.column_config.SelectboxColumn(
-                "СТАТУС - Попълва се от централата!",
-                options=STATUS_OPTIONS,
-                required=False,
-            )
-        },
-        key="differences_editor"
-    )
 
     if search.strip():
 
