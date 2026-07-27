@@ -1187,6 +1187,9 @@ with m4:
 with m5:
     if st.button("⚙️ Админ"):
         st.session_state.page = "Админ"
+with m6:
+    if st.button("📊 Статистика"):
+        st.session_state.page = "Админ"        
 
 st.markdown("</div>", unsafe_allow_html=True)
 
