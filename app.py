@@ -1921,41 +1921,56 @@ elif st.session_state.page == "New Claims":
         s3.metric("Минуси", int((diff_values < 0).sum()))
         s4.metric("Нула / празни", int((diff_values == 0).sum()))
 
-    if confirm_clicked:
+        if confirm_clicked:
+
         preview = st.session_state.preview_claims_df.copy()
 
         if preview.empty:
-            st.error("Няма подготвени редове. Първо натисни 'Прегледай файла'.")
+
+            st.error(
+                "Няма подготвени редове. Първо натисни 'Прегледай файла'."
+            )
+
         else:
+
             current = load_differences_database()
 
-updated = pd.concat(
-    [
-        current,
-        preview
-    ],
-    ignore_index=True
-)
+            updated = pd.concat(
+                [
+                    current,
+                    preview
+                ],
+                ignore_index=True
+            )
 
-updated = clean_dataframe_as_text(updated)
+            updated = clean_dataframe_as_text(updated)
 
-for col in DIFFERENCES_COLUMNS:
-    if col not in updated.columns:
-        updated[col] = ""
+            for col in DIFFERENCES_COLUMNS:
+                if col not in updated.columns:
+                    updated[col] = ""
 
-if "id" in updated.columns:
-    updated = updated[["id"] + DIFFERENCES_COLUMNS]
-else:
-    updated = updated[DIFFERENCES_COLUMNS]
+            if "id" in updated.columns:
+                updated = updated[["id"] + DIFFERENCES_COLUMNS]
+            else:
+                updated = updated[DIFFERENCES_COLUMNS]
 
-save_differences_database(updated)
+            save_differences_database(updated)
 
-st.session_state.differences_df = load_differences_database()
+            st.session_state.differences_df = (
+                load_differences_database()
+            )
 
-st.session_state.preview_claims_df = pd.DataFrame(
-    columns=DIFFERENCES_COLUMNS
-)
+            st.session_state.preview_claims_df = pd.DataFrame(
+                columns=DIFFERENCES_COLUMNS
+            )
 
+            st.success(
+                f"Добавени са {len(preview)} реда в основния списък Разлики."
+            )
+
+            st.info(
+                "Отвори меню 'Разлики', за да ги видиш в основната таблица."
+            )
 
 # ======================================================
 # PAGE: ACCOUNTING
