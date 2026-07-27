@@ -1254,6 +1254,82 @@ if st.session_state.page == "Разлики":
     )
 
     view_df = differences_df.copy()
+        # ==================================================
+    # FILTERS
+    # ==================================================
+
+    f1, f2, f3, f4 = st.columns(4)
+
+    with f1:
+        vendor_filter = st.selectbox(
+            "🏢 Доставчик",
+            ["Всички"] + sorted(
+                differences_df["Доставчик"]
+                .fillna("")
+                .astype(str)
+                .unique()
+                .tolist()
+            )
+        )
+
+    with f2:
+        status_filter = st.selectbox(
+            "📌 Статус",
+            ["Всички"] + sorted(
+                differences_df[
+                    "СТАТУС - Попълва се от централата!"
+                ]
+                .fillna("")
+                .astype(str)
+                .unique()
+                .tolist()
+            )
+        )
+
+    with f3:
+        pm_filter = st.selectbox(
+            "👤 PM Responsible",
+            ["Всички"] + sorted(
+                differences_df["PM Responsible"]
+                .fillna("")
+                .astype(str)
+                .unique()
+                .tolist()
+            )
+        )
+
+    with f4:
+        diff_filter = st.selectbox(
+            "➕➖ Тип разлика",
+            ["Всички", "Плюс", "Минус"]
+        )
+
+    if vendor_filter != "Всички":
+        view_df = view_df[
+            view_df["Доставчик"] == vendor_filter
+        ]
+
+    if status_filter != "Всички":
+        view_df = view_df[
+            view_df[
+                "СТАТУС - Попълва се от централата!"
+            ] == status_filter
+        ]
+
+    if pm_filter != "Всички":
+        view_df = view_df[
+            view_df["PM Responsible"] == pm_filter
+        ]
+
+    if diff_filter == "Плюс":
+        view_df = view_df[
+            safe_numeric(view_df["Difference"]) > 0
+        ]
+
+    elif diff_filter == "Минус":
+        view_df = view_df[
+            safe_numeric(view_df["Difference"]) < 0
+        ]
 
     if search.strip():
 
