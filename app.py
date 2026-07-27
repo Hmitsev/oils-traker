@@ -1121,6 +1121,18 @@ if "undo_stack" not in st.session_state:
 
 if "redo_stack" not in st.session_state:
     st.session_state.redo_stack = []
+    
+if "accounting_queue" not in st.session_state:
+    st.session_state.accounting_queue = pd.DataFrame(
+        columns=[
+            "Вътрешен номер",
+            "Активен номер",
+            "№ документа за разлики",
+            "Дата на обработка на докумнет",
+            "Допълнителен коментар",
+            "Тип операция"
+        ]
+    )    
 
 
 # ======================================================
@@ -1342,16 +1354,26 @@ if st.session_state.page == "Разлики":
 
         view_df = view_df[mask]
 
-    # ==================================================
-    # MAIN DATA EDITOR
+        # ==================================================
+    # MAIN DATA EDITOR WITH ROW SELECT
     # ==================================================
 
+    display_df = view_df.copy()
+
+    if "✅ Избор" not in display_df.columns:
+        display_df.insert(0, "✅ Избор", False)
+
     edited_df = st.data_editor(
-        view_df,
+        display_df,
         use_container_width=True,
         hide_index=True,
         num_rows="dynamic",
         column_config={
+            "✅ Избор":
+            st.column_config.CheckboxColumn(
+                "✅ Избор",
+                required=False
+            ),
             "СТАТУС - Попълва се от централата!":
             st.column_config.SelectboxColumn(
                 "СТАТУС - Попълва се от централата!",
@@ -1362,6 +1384,62 @@ if st.session_state.page == "Разлики":
         key="differences_editor"
     )
 
+    selected_for_accounting = edited_df[
+        edited_df["✅ Избор"] == True
+    ].copy()
+
+    edited_data_df = edited_df.drop(
+        columns=["✅ Избор"],
+        errors="ignore"
+    ).copy()
+
+    # ==================================================
+    # COPY SELECTED ROWS TO ACCOUNTING
+    # ==================================================
+
+    if st.button("📋 Копирай избраните към Счетоводство"):
+
+        if selected_for_accounting.empty:
+
+            st.warning("Няма маркирани редове за копиране към Счетоводство.")
+
+        else:
+
+            accounting_cols = [
+                "Вътрешен номер",
+                "Активен номер",
+                "№ документа за разлики",
+                "Дата на обработка на докумнет",
+                "Допълнителен коментар"
+            ]
+
+            accounting_rows = selected_for_accounting.copy()
+
+            for col in accounting_cols:
+                if col not in accounting_rows.columns:
+                    accounting_rows[col] = ""
+
+            accounting_rows = accounting_rows[accounting_cols].copy()
+
+            accounting_rows["Тип операция"] = "Прием"
+
+            st.session_state.accounting_queue = pd.concat(
+                [
+                    st.session_state.accounting_queue,
+                    accounting_rows
+                ],
+                ignore_index=True
+            )
+
+            st.session_state.accounting_queue = clean_dataframe_as_text(
+                st.session_state.accounting_queue
+            )
+
+            st.success(
+                f"Копирани редове към Счетоводство: {len(accounting_rows)}"
+            )
+
+            st.rerun()
     # ==================================================
     # SAVE LOGIC - ONLY WITH SAVE BUTTON
     # ==================================================
@@ -1390,7 +1468,7 @@ if st.session_state.page == "Разлики":
 
             full_df = full_df[DIFFERENCES_COLUMNS]
 
-            edited_filtered_df = edited_df.copy()
+            edited_filtered_df = edited_data_df.copy()
 
             for col in DIFFERENCES_COLUMNS:
                 if col not in edited_filtered_df.columns:
@@ -1449,7 +1527,7 @@ if st.session_state.page == "Разлики":
 
         else:
 
-            full_df = edited_df.copy()
+            full_df = edited_data_df.copy()
 
             for col in DIFFERENCES_COLUMNS:
                 if col not in full_df.columns:
@@ -1728,58 +1806,105 @@ elif st.session_state.page == "New Claims":
 
 elif st.session_state.page == "Счетоводство":
 
-    st.markdown('<div class="section-title">💰 Счетоводство</div>', unsafe_allow_html=True)
+    st.markdown(
+        '<div class="section-title">💰 Счетоводство</div>',
+        unsafe_allow_html=True
+    )
 
     st.markdown(
         """
         <div class="info-box">
-        Тук търсиш по номер документ за разлики, номер прием, доставчик или артикул.
-        Резултатът можеш да копираш директно към счетоводство.
+        Тук се показват редовете, копирани от основната таблица Разлики.
+        Можеш да избереш тип операция и да копираш резултата към счетоводство.
         </div>
         """,
         unsafe_allow_html=True
     )
 
-    accounting_search = st.text_input(
-        "Въведи номер / документ / прием / доставчик / артикул",
-        placeholder="Например номер прием или вътрешен номер..."
-    )
+    accounting_columns = [
+        "Вътрешен номер",
+        "Активен номер",
+        "№ документа за разлики",
+        "Дата на обработка на докумнет",
+        "Допълнителен коментар",
+        "Тип операция"
+    ]
 
-    result_df = differences_df.copy()
-
-    if accounting_search.strip():
-        search_value = accounting_search.strip().lower()
-        mask = result_df.apply(
-            lambda row: row.astype(str).str.lower().str.contains(search_value, na=False).any(),
-            axis=1
+    if "accounting_queue" not in st.session_state:
+        st.session_state.accounting_queue = pd.DataFrame(
+            columns=accounting_columns
         )
-        result_df = result_df[mask]
-    else:
-        result_df = result_df.iloc[0:0]
 
-    st.metric("Намерени редове", len(result_df))
+    for col in accounting_columns:
+        if col not in st.session_state.accounting_queue.columns:
+            st.session_state.accounting_queue[col] = ""
 
-    st.dataframe(
-        result_df,
-        use_container_width=True,
-        hide_index=True
+    st.session_state.accounting_queue = st.session_state.accounting_queue[
+        accounting_columns
+    ]
+
+    st.metric(
+        "Редове за счетоводство",
+        len(st.session_state.accounting_queue)
     )
 
-    if not result_df.empty:
-        copy_text = to_tsv(result_df)
+    edited_accounting = st.data_editor(
+        st.session_state.accounting_queue,
+        use_container_width=True,
+        hide_index=True,
+        num_rows="dynamic",
+        column_config={
+            "Тип операция":
+            st.column_config.SelectboxColumn(
+                "Тип операция",
+                options=[
+                    "Прием",
+                    "B01-NOT-DELIV-DIRECT"
+                ],
+                required=False
+            )
+        },
+        key="accounting_queue_editor"
+    )
+
+    st.session_state.accounting_queue = edited_accounting.copy()
+
+    c1, c2, c3 = st.columns([1, 1, 5])
+
+    with c1:
+        if st.button("🧹 Изчисти списъка"):
+
+            st.session_state.accounting_queue = pd.DataFrame(
+                columns=accounting_columns
+            )
+
+            st.success("Списъкът за счетоводство е изчистен.")
+            st.rerun()
+
+    with c2:
+        st.download_button(
+            "⬇️ Export CSV",
+            data=st.session_state.accounting_queue.to_csv(
+                index=False,
+                encoding="utf-8-sig"
+            ),
+            file_name="accounting_selected_rows.csv",
+            mime="text/csv",
+            key="accounting_selected_export"
+        )
+
+    if not st.session_state.accounting_queue.empty:
+
+        copy_text = st.session_state.accounting_queue.to_csv(
+            index=False,
+            sep="\t"
+        )
 
         st.text_area(
             "Готов текст за копиране към счетоводство",
             value=copy_text,
             height=240,
-            key="accounting_copy_text"
-        )
-
-        st.download_button(
-            "⬇️ Свали резултата CSV",
-            data=result_df.to_csv(index=False, encoding="utf-8-sig"),
-            file_name="accounting_export.csv",
-            mime="text/csv"
+            key="accounting_selected_copy_text"
         )
 
 
