@@ -1255,11 +1255,11 @@ if st.session_state.page == "Разлики":
 
     view_df = differences_df.copy()
 
-    # ==================================================
+        # ==================================================
     # FILTERS
     # ==================================================
 
-        f1, f2, f3, f4 = st.columns([3, 3, 3, 1])
+    f1, f2, f3, f4 = st.columns([3, 3, 3, 1])
 
     with f1:
         diff_status_filter = st.selectbox(
@@ -1298,13 +1298,17 @@ if st.session_state.page == "Разлики":
         )
 
     with f4:
+
         st.write("")
         st.write("")
 
-        if st.button("❌"):
-            diff_status_filter = "Всички"
-            vendor_filter = "Всички"
-            central_status_filter = "Всички"
+        clear_filters = st.button("❌")
+
+    if clear_filters:
+
+        diff_status_filter = "Всички"
+        vendor_filter = "Всички"
+        central_status_filter = "Всички"
 
     if diff_status_filter != "Всички":
         view_df = view_df[
@@ -1337,6 +1341,7 @@ if st.session_state.page == "Разлики":
         },
         key="differences_editor"
     )
+
     if search.strip():
 
         st.warning(
@@ -1381,6 +1386,7 @@ if st.session_state.page == "Разлики":
         if st.button("🔄 Презареди"):
             st.session_state.differences_df = load_differences_database()
             st.rerun()
+
      # ==================================================
     # PASTE ROWS FROM EXCEL
     # ==================================================
