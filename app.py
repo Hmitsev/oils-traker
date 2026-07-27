@@ -1678,51 +1678,51 @@ if st.button("📋 Копирай избраните към Счетоводст
         )
 
         st.rerun()
-# ==================================================
-# SAVE LOGIC - ONLY WITH SAVE BUTTON
-# ==================================================
-
-if filters_active:
-
-    st.warning(
-        "Работиш във филтриран изглед. Промените НЕ се записват автоматично. Натисни 💾 SAVE, за да запишеш само видимите редактирани редове по ID."
-    )
-
-else:
-
-    st.info(
-        "Няма активен филтър. Промените НЕ се записват автоматично. Натисни 💾 SAVE, за да запишеш."
-    )
-
-if save_clicked:
-
-    save_df = edited_data_df.copy()
-
-    save_df = save_df.loc[:, ~save_df.columns.duplicated()].copy()
-
-    st.session_state.undo_stack.append(
-        st.session_state.differences_df.copy()
-    )
-
-    st.session_state.redo_stack = []
-
-    save_differences_database(save_df)
-
-    st.session_state.differences_df = load_differences_database()
-
+    # ==================================================
+    # SAVE LOGIC - ONLY WITH SAVE BUTTON
+    # ==================================================
+    
     if filters_active:
-
-        st.success(
-            f"Записани са видимите редове от филтрирания изглед: {len(save_df)}"
+    
+        st.warning(
+            "Работиш във филтриран изглед. Промените НЕ се записват автоматично. Натисни 💾 SAVE, за да запишеш само видимите редактирани редове по ID."
         )
-
+    
     else:
-
-        st.success(
-            f"Записани са редове: {len(save_df)}"
+    
+        st.info(
+            "Няма активен филтър. Промените НЕ се записват автоматично. Натисни 💾 SAVE, за да запишеш."
         )
-
-    st.rerun()
+    
+    if save_clicked:
+    
+        save_df = edited_data_df.copy()
+    
+        save_df = save_df.loc[:, ~save_df.columns.duplicated()].copy()
+    
+        st.session_state.undo_stack.append(
+            st.session_state.differences_df.copy()
+        )
+    
+        st.session_state.redo_stack = []
+    
+        save_differences_database(save_df)
+    
+        st.session_state.differences_df = load_differences_database()
+    
+        if filters_active:
+    
+            st.success(
+                f"Записани са видимите редове от филтрирания изглед: {len(save_df)}"
+            )
+    
+        else:
+    
+            st.success(
+                f"Записани са редове: {len(save_df)}"
+            )
+    
+        st.rerun()
 # ==================================================
 # EXPORT / RELOAD
 # ==================================================
