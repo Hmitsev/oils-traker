@@ -1259,70 +1259,52 @@ if st.session_state.page == "Разлики":
     # FILTERS
     # ==================================================
 
-    f1, f2, f3, f4 = st.columns([3, 3, 3, 1])
+        f1, f2, f3, f4 = st.columns([3, 3, 3, 1])
 
     with f1:
         diff_status_filter = st.selectbox(
             "➕➖ Diff Status",
             ["Всички"] + sorted(
-                view_df["Diff Status"]
+                differences_df["Diff Status"]
                 .fillna("")
                 .astype(str)
                 .unique()
                 .tolist()
-            ),
-            key="filter_diff_status"
+            )
         )
 
     with f2:
         vendor_filter = st.selectbox(
             "🏢 Vendor No",
             ["Всички"] + sorted(
-                view_df["Vendor No"]
+                differences_df["Vendor No"]
                 .fillna("")
                 .astype(str)
                 .unique()
                 .tolist()
-            ),
-            key="filter_vendor_no"
+            )
         )
 
     with f3:
         central_status_filter = st.selectbox(
             "📌 Статус",
             ["Всички"] + sorted(
-                view_df["СТАТУС - Попълва се от централата!"]
+                differences_df["СТАТУС - Попълва се от централата!"]
                 .fillna("")
                 .astype(str)
                 .unique()
                 .tolist()
-            ),
-            key="filter_central_status"
+            )
         )
 
     with f4:
-
         st.write("")
         st.write("")
 
-        if st.button("❌ Clear Filters"):
-
-            st.session_state.pop(
-                "filter_diff_status",
-                None
-            )
-
-            st.session_state.pop(
-                "filter_vendor_no",
-                None
-            )
-
-            st.session_state.pop(
-                "filter_central_status",
-                None
-            )
-
-            st.rerun()
+        if st.button("❌"):
+            diff_status_filter = "Всички"
+            vendor_filter = "Всички"
+            central_status_filter = "Всички"
 
     if diff_status_filter != "Всички":
         view_df = view_df[
@@ -1335,10 +1317,6 @@ if st.session_state.page == "Разлики":
         ]
 
     if central_status_filter != "Всички":
-        view_df = view_df[
-            view_df["СТАТУС - Попълва се от централата!"]
-            == central_status_filter
-        ]
         view_df = view_df[
             view_df["СТАТУС - Попълва се от централата!"]
             == central_status_filter
