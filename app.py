@@ -1255,7 +1255,7 @@ if st.session_state.page == "Разлики":
 
     view_df = differences_df.copy()
 
-        # ==================================================
+    # ==================================================
     # FILTERS
     # ==================================================
 
@@ -1342,7 +1342,7 @@ if st.session_state.page == "Разлики":
         key="differences_editor"
     )
 
-        filters_active = (
+    filters_active = (
         search.strip() != ""
         or diff_status_filter != "Всички"
         or vendor_filter != "Всички"
