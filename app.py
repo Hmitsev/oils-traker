@@ -2112,7 +2112,6 @@ elif st.session_state.page == "Счетоводство":
         mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         key="accounting_selected_export"
     )
-`
 
     if not st.session_state.accounting_queue.empty:
 
