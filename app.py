@@ -2048,11 +2048,13 @@ elif st.session_state.page == "Счетоводство":
         if col not in st.session_state.accounting_queue.columns:
             st.session_state.accounting_queue[col] = ""
 
-    st.session_state.accounting_queue = st.session_state.accounting_queue[
-        accounting_columns
-    ]
+    st.session_state.accounting_queue = (
+        st.session_state.accounting_queue[
+            accounting_columns
+        ]
+    )
 
-        st.metric(
+    st.metric(
         "Редове за счетоводство",
         len(st.session_state.accounting_queue)
     )
@@ -2117,40 +2119,19 @@ elif st.session_state.page == "Счетоводство":
 
     st.session_state.accounting_queue = edited_accounting.copy()
 
-    c1, c2, c3 = st.columns([1, 1, 5])
+    if not st.session_state.accounting_queue.empty:
 
-    with c1:
-        if st.button("🧹 Изчисти списъка"):
+        copy_text = st.session_state.accounting_queue.to_csv(
+            index=False,
+            sep="\t"
+        )
 
-            st.session_state.accounting_queue = pd.DataFrame(
-                columns=accounting_columns
-            )
-
-            st.success("Списъкът за счетоводство е изчистен.")
-            st.rerun()
-    with c2:
-
-        accounting_excel = io.BytesIO()
-
-        with pd.ExcelWriter(
-            accounting_excel,
-            engine="openpyxl"
-        ) as writer:
-
-            st.session_state.accounting_queue.to_excel(
-                writer,
-                index=False,
-                sheet_name="Accounting"
-            )
-
-        st.download_button(
-            "📥 Export Excel",
-            data=accounting_excel.getvalue(),
-            file_name="Accounting.xlsx",
-            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-            key="accounting_selected_export"
-        )        
-
+        st.text_area(
+            "Готов текст за копиране към счетоводство",
+            value=copy_text,
+            height=240,
+            key="accounting_selected_copy_text"
+        )
 # ======================================================
 # PAGE: ADMIN
 # ======================================================
