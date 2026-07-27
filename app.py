@@ -1569,12 +1569,28 @@ if st.session_state.page == "Разлики":
     # ==================================================
 
     display_df = view_df.copy()
+    display_df_for_editor = display_df.copy()
+
+if "id" in display_df_for_editor.columns:
+    editor_ids = display_df_for_editor["id"].copy()
+    display_df_for_editor = display_df_for_editor.drop(
+        columns=["id"]
+    )
+else:
+    editor_ids = None
 
     if "✅ Избор" not in display_df.columns:
         display_df.insert(0, "✅ Избор", False)
 
     edited_df = st.data_editor(
-    display_df,
+    display_df_for_editor,
+    if editor_ids is not None:
+    edited_df.insert(
+        0,
+        "id",
+        editor_ids.values
+    )
+    
     use_container_width=True,
     hide_index=True,
     num_rows="dynamic",
