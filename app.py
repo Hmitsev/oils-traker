@@ -434,8 +434,10 @@ def save_differences_database(df):
     df.to_csv(DIFFERENCES_DB_FILE, index=False, encoding="utf-8-sig")
 
 
-def load_differences_database():
+def load_differences_database_csv():
+
     if os.path.exists(DIFFERENCES_DB_FILE):
+
         df = pd.read_csv(
             DIFFERENCES_DB_FILE,
             dtype=str,
@@ -451,6 +453,34 @@ def load_differences_database():
                 df[col] = ""
 
         return df[DIFFERENCES_COLUMNS]
+
+    return pd.DataFrame(columns=DIFFERENCES_COLUMNS)
+
+
+def load_differences_database():
+
+    try:
+
+        conn = get_connection()
+
+        df = pd.read_sql(
+            "SELECT * FROM differences",
+            conn
+        )
+
+        conn.close()
+
+        df = df.fillna("")
+
+        for col in DIFFERENCES_COLUMNS:
+            if col not in df.columns:
+                df[col] = ""
+
+        return df[DIFFERENCES_COLUMNS]
+
+    except Exception:
+
+        return load_differences_database_csv()
 
     df = pd.DataFrame(columns=DIFFERENCES_COLUMNS)
     save_differences_database(df)
