@@ -1920,17 +1920,32 @@ elif st.session_state.page == "New Claims":
         else:
             current = load_differences_database()
 
-            updated = pd.concat([current, preview], ignore_index=True)
-            updated = clean_dataframe_as_text(updated)
-            updated = updated[DIFFERENCES_COLUMNS]
+updated = pd.concat(
+    [
+        current,
+        preview
+    ],
+    ignore_index=True
+)
 
-            save_differences_database(updated)
+updated = clean_dataframe_as_text(updated)
 
-            st.session_state.differences_df = updated
-            st.session_state.preview_claims_df = pd.DataFrame(columns=DIFFERENCES_COLUMNS)
+for col in DIFFERENCES_COLUMNS:
+    if col not in updated.columns:
+        updated[col] = ""
 
-            st.success(f"Добавени са {len(preview)} реда в основния списък Разлики.")
-            st.info("Отвори меню 'Разлики', за да ги видиш в основната таблица.")
+if "id" in updated.columns:
+    updated = updated[["id"] + DIFFERENCES_COLUMNS]
+else:
+    updated = updated[DIFFERENCES_COLUMNS]
+
+save_differences_database(updated)
+
+st.session_state.differences_df = load_differences_database()
+
+st.session_state.preview_claims_df = pd.DataFrame(
+    columns=DIFFERENCES_COLUMNS
+)
 
 
 # ======================================================
