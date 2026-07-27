@@ -2031,14 +2031,8 @@ elif st.session_state.page == "Счетоводство":
 
 elif st.session_state.page == "Админ":
 
-    st.markdown('<div class="section-title">⚙️ Администрация</div>', unsafe_allow_html=True)
-
     st.markdown(
-        """
-        <div class="info-box">
-        Тук са техническите действия: проверка на файлове, бази, изчистване и ръчно добавяне.
-        </div>
-        """,
+        '<div class="section-title">⚙️ Администрация</div>',
         unsafe_allow_html=True
     )
 
@@ -2046,28 +2040,19 @@ elif st.session_state.page == "Админ":
 
     files_df = pd.DataFrame({"Файл": os.listdir(".")})
     st.dataframe(files_df, use_container_width=True, hide_index=True)
-if st.button("📥 Мигрирай CSV към SQLite"):
 
-    conn = get_connection()
+    # ======================================
+    # SQLITE ID MIGRATION
+    # ======================================
 
-    df = pd.read_csv(
-        DIFFERENCES_DB_FILE,
-        dtype=str,
-        keep_default_na=False
-    )
+    if st.button("🧱 Добави ID към SQLite"):
 
-    df.to_sql(
-        "differences",
-        conn,
-        if_exists="replace",
-        index=False
-    )
+        result = migrate_sqlite_add_id()
 
-    conn.close()
-
-    st.success(
-        f"Мигрирани редове: {len(df)}"
-    )
+        if "Грешка" in result:
+            st.error(result)
+        else:
+            st.success(result)
 
     st.subheader("Ръчно добавяне в Master Database")
 
