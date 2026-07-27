@@ -1270,9 +1270,15 @@ if st.session_state.page == "Разлики":
         st.session_state["filter_vendor_no"] = "Всички"
         st.session_state["filter_central_status"] = "Всички"
 
+        # ==================================================
+    # FILTERS / SAVE BUTTONS
     # ==================================================
-    # FILTERS
-    # ==================================================
+
+    def clear_difference_filters():
+        st.session_state["main_search"] = ""
+        st.session_state["filter_diff_status"] = "Всички"
+        st.session_state["filter_vendor_no"] = "Всички"
+        st.session_state["filter_central_status"] = "Всички"
 
     f1, f2, f3, f4, f5 = st.columns([3, 3, 3, 1, 1])
 
@@ -1315,13 +1321,6 @@ if st.session_state.page == "Разлики":
             key="filter_central_status"
         )
 
-    filters_active = (
-        search.strip() != ""
-        or diff_status_filter != "Всички"
-        or vendor_filter != "Всички"
-        or central_status_filter != "Всички"
-    )
-
     with f4:
         st.write("")
         st.write("")
@@ -1329,18 +1328,26 @@ if st.session_state.page == "Разлики":
         st.button(
             "❌",
             key="clear_filters_btn",
-            on_click=clear_difference_filters
+            on_click=clear_difference_filters,
+            use_container_width=True
         )
 
     with f5:
         st.write("")
         st.write("")
 
-        save_filtered_clicked = st.button(
+        save_clicked = st.button(
             "💾 SAVE",
-            key="save_filtered_view_btn",
-            disabled=not filters_active
+            key="save_all_changes_btn",
+            use_container_width=True
         )
+
+    filters_active = (
+        search.strip() != ""
+        or diff_status_filter != "Всички"
+        or vendor_filter != "Всички"
+        or central_status_filter != "Всички"
+    )
 
     # ==================================================
     # APPLY FILTERS
@@ -1397,26 +1404,19 @@ if st.session_state.page == "Разлики":
     )
 
     # ==================================================
-    # SAVE LOGIC
+    # SAVE LOGIC - ONLY WITH SAVE BUTTON
     # ==================================================
-
-    filters_active = (
-        search.strip() != ""
-        or diff_status_filter != "Всички"
-        or vendor_filter != "Всички"
-        or central_status_filter != "Всички"
-    )
 
     if filters_active:
 
         st.warning(
-            "Работиш във филтриран изглед. Промените няма да се запишат автоматично. Натисни 💾 SAVE, за да запишеш само редактираните редове от филтъра обратно в цялата база."
+            "Работиш във филтриран изглед. Промените НЕ се записват автоматично. Натисни 💾 SAVE, за да запишеш редактираните редове обратно в цялата база."
         )
 
     else:
 
         st.info(
-            "Няма активен филтър. Натисни 💾 SAVE, за да запишеш всички промени."
+            "Няма активен филтър. Промените НЕ се записват автоматично. Натисни 💾 SAVE, за да запишеш."
         )
 
     if save_clicked:
@@ -1517,24 +1517,28 @@ if st.session_state.page == "Разлики":
             )
 
             st.rerun()
-    else:
 
-    if st.button("💾 SAVE", use_container_width=True):
+    # ==================================================
+    # EXPORT / RELOAD
+    # ==================================================
 
-    st.session_state.undo_stack.append(
-            differences_df.copy()
+    c1, c2, c3 = st.columns([1, 1, 5])
+
+    with c1:
+        st.download_button(
+            "⬇️ Export CSV",
+            data=st.session_state.differences_df.to_csv(
+                index=False,
+                encoding="utf-8-sig"
+            ),
+            file_name="differences_database.csv",
+            mime="text/csv"
         )
 
-        st.session_state.redo_stack = []
-
-        st.session_state.differences_df = edited_df.copy()
-
-        save_differences_database(
-            st.session_state.differences_df
-        )
-
-        st.success("Промените са записани.")
-
+    with c2:
+        if st.button("🔄 Презареди"):
+            st.session_state.differences_df = load_differences_database()
+            st.rerun()
     # ==================================================
     # EXPORT / RELOAD
     # ==================================================
