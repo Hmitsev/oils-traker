@@ -646,11 +646,14 @@ def dataframe_hash(df):
     raw = df.to_csv(index=False).encode("utf-8", errors="ignore")
 
     return hashlib.md5(raw).hexdigest()
+
+
+def safe_numeric(series):
+
     return pd.to_numeric(
         series.astype(str).str.replace(",", ".", regex=False),
         errors="coerce"
     ).fillna(0)
-
 
 def make_master_lookup(master_df):
     lookup_internal = {}
@@ -1562,10 +1565,11 @@ if st.session_state.page == "Разлики":
         display_df.insert(0, "✅ Избор", False)
 
     edited_df = st.data_editor(
-        display_df,
-        use_container_width=True,
-        hide_index=True,
-        num_rows="dynamic",
+    display_df,
+    use_container_width=True,
+    hide_index=True,
+    num_rows="dynamic",
+    disabled=["id"],
         column_config={
             "✅ Избор":
             st.column_config.CheckboxColumn(
