@@ -1565,64 +1565,65 @@ if st.session_state.page == "Разлики":
         view_df = view_df[mask]
 
     # ==================================================
-# MAIN DATA EDITOR WITH ROW SELECT
-# ==================================================
+    # MAIN DATA EDITOR WITH ROW SELECT
+    # ==================================================
 
-display_df = view_df.copy()
+    display_df = view_df.copy()
 
-display_df_for_editor = display_df.copy()
+    display_df_for_editor = display_df.copy()
 
-if "id" in display_df_for_editor.columns:
-    editor_ids = display_df_for_editor["id"].copy()
-    display_df_for_editor = display_df_for_editor.drop(
-        columns=["id"]
-    )
-else:
-    editor_ids = None
+    if "id" in display_df_for_editor.columns:
+        editor_ids = display_df_for_editor["id"].copy()
 
-if "✅ Избор" not in display_df_for_editor.columns:
-    display_df_for_editor.insert(
-        0,
-        "✅ Избор",
-        False
-    )
-
-edited_df = st.data_editor(
-    display_df_for_editor,
-    use_container_width=True,
-    hide_index=True,
-    num_rows="dynamic",
-    column_config={
-        "✅ Избор":
-        st.column_config.CheckboxColumn(
-            "✅ Избор",
-            required=False
-        ),
-        "СТАТУС - Попълва се от централата!":
-        st.column_config.SelectboxColumn(
-            "СТАТУС - Попълва се от централата!",
-            options=STATUS_OPTIONS,
-            required=False,
+        display_df_for_editor = display_df_for_editor.drop(
+            columns=["id"]
         )
-    },
-    key="differences_editor"
-)
+    else:
+        editor_ids = None
 
-if editor_ids is not None:
-    edited_df.insert(
-        0,
-        "id",
-        editor_ids.values
+    if "✅ Избор" not in display_df_for_editor.columns:
+        display_df_for_editor.insert(
+            0,
+            "✅ Избор",
+            False
+        )
+
+    edited_df = st.data_editor(
+        display_df_for_editor,
+        use_container_width=True,
+        hide_index=True,
+        num_rows="dynamic",
+        column_config={
+            "✅ Избор":
+            st.column_config.CheckboxColumn(
+                "✅ Избор",
+                required=False
+            ),
+            "СТАТУС - Попълва се от централата!":
+            st.column_config.SelectboxColumn(
+                "СТАТУС - Попълва се от централата!",
+                options=STATUS_OPTIONS,
+                required=False,
+            )
+        },
+        key="differences_editor"
     )
 
-selected_for_accounting = edited_df[
-    edited_df["✅ Избор"] == True
-].copy()
+    if editor_ids is not None:
+        edited_df.insert(
+            0,
+            "id",
+            editor_ids.values
+        )
 
-edited_data_df = edited_df.drop(
-    columns=["✅ Избор"],
-    errors="ignore"
-).copy()
+    selected_for_accounting = edited_df[
+        edited_df["✅ Избор"] == True
+    ].copy()
+
+    edited_data_df = edited_df.drop(
+        columns=["✅ Избор"],
+        errors="ignore"
+    ).copy()
 
 # ==================================================
 # COPY SELECTED ROWS TO ACCOUNTING
