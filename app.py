@@ -430,19 +430,93 @@ def save_differences_database(df):
         if col not in df.columns:
             df[col] = ""
 
-    df = df[DIFFERENCES_COLUMNS]
-
-    df = clean_dataframe_as_text(df)
+    has_id = "id" in df.columns
 
     conn = get_connection()
+    cursor = conn.cursor()
 
-    df.to_sql(
-        "differences",
-        conn,
-        if_exists="replace",
-        index=False
-    )
+    if df.empty:
+        cursor.execute("DELETE FROM differences")
+        conn.commit()
+        conn.close()
+        return
 
+    updated_count = 0
+    inserted_count = 0
+
+    for _, row in df.iterrows():
+
+        clean_row = {}
+
+        for col in DIFFERENCES_COLUMNS:
+            clean_row[col] = clean_text(row.get(col, ""))
+
+        row_id = ""
+
+        if has_id:
+            row_id = clean_text(row.get("id", ""))
+
+        if row_id not in ["", "None", "nan"]:
+
+            try:
+                row_id_int = int(float(row_id))
+            except Exception:
+                row_id_int = None
+
+            if row_id_int is not None:
+
+                set_sql = ", ".join(
+                    [f'"{col}" = ?' for col in DIFFERENCES_COLUMNS]
+                )
+
+                values = [
+                    clean_row[col]
+                    for col in DIFFERENCES_COLUMNS
+                ]
+
+                values.append(row_id_int)
+
+                cursor.execute(
+                    f"""
+                    UPDATE differences
+                    SET {set_sql}
+                    WHERE id = ?
+                    """,
+                    values
+                )
+
+                if cursor.rowcount > 0:
+                    updated_count += 1
+                    continue
+
+        columns_sql = ", ".join(
+            [f'"{col}"' for col in DIFFERENCES_COLUMNS]
+        )
+
+        placeholders = ", ".join(
+            ["?"] * len(DIFFERENCES_COLUMNS)
+        )
+
+        values = [
+            clean_row[col]
+            for col in DIFFERENCES_COLUMNS
+        ]
+
+        cursor.execute(
+            f"""
+            INSERT INTO differences (
+                {columns_sql}
+            )
+            VALUES (
+                {placeholders}
+            )
+            """,
+            values
+        )
+
+        inserted_count += 1
+
+    conn.commit()
     conn.close()
 
 
@@ -484,9 +558,14 @@ def load_differences_database():
 
         df = df.fillna("")
 
+        df = df.loc[:, ~df.columns.duplicated()].copy()
+
         for col in DIFFERENCES_COLUMNS:
             if col not in df.columns:
                 df[col] = ""
+
+        if "id" in df.columns:
+            return df[["id"] + DIFFERENCES_COLUMNS]
 
         return df[DIFFERENCES_COLUMNS]
 
@@ -557,14 +636,16 @@ def migrate_sqlite_add_id():
         conn.close()
 
         return f"Грешка при ID миграция: {e}"
+
+
+def dataframe_hash(df):
+
     if df is None or df.empty:
         return "empty"
 
     raw = df.to_csv(index=False).encode("utf-8", errors="ignore")
+
     return hashlib.md5(raw).hexdigest()
-
-
-def safe_numeric(series):
     return pd.to_numeric(
         series.astype(str).str.replace(",", ".", regex=False),
         errors="coerce"
@@ -1557,14 +1638,14 @@ if st.session_state.page == "Разлики":
             )
 
             st.rerun()
-    # ==================================================
+        # ==================================================
     # SAVE LOGIC - ONLY WITH SAVE BUTTON
     # ==================================================
 
     if filters_active:
 
         st.warning(
-            "Работиш във филтриран изглед. Промените НЕ се записват автоматично. Натисни 💾 SAVE, за да запишеш редактираните редове обратно в цялата база."
+            "Работиш във филтриран изглед. Промените НЕ се записват автоматично. Натисни 💾 SAVE, за да запишеш само видимите редактирани редове по ID."
         )
 
     else:
@@ -1575,103 +1656,33 @@ if st.session_state.page == "Разлики":
 
     if save_clicked:
 
+        save_df = edited_data_df.copy()
+
+        save_df = save_df.loc[:, ~save_df.columns.duplicated()].copy()
+
+        st.session_state.undo_stack.append(
+            st.session_state.differences_df.copy()
+        )
+
+        st.session_state.redo_stack = []
+
+        save_differences_database(save_df)
+
+        st.session_state.differences_df = load_differences_database()
+
         if filters_active:
 
-            full_df = st.session_state.differences_df.copy()
-
-            for col in DIFFERENCES_COLUMNS:
-                if col not in full_df.columns:
-                    full_df[col] = ""
-
-            full_df = full_df[DIFFERENCES_COLUMNS]
-
-            edited_filtered_df = edited_data_df.copy()
-
-            for col in DIFFERENCES_COLUMNS:
-                if col not in edited_filtered_df.columns:
-                    edited_filtered_df[col] = ""
-
-            edited_filtered_df = edited_filtered_df[DIFFERENCES_COLUMNS]
-
-            st.session_state.undo_stack.append(
-                full_df.copy()
-            )
-
-            st.session_state.redo_stack = []
-
-            updated_count = 0
-            added_count = 0
-
-            for idx, row in edited_filtered_df.iterrows():
-
-                if idx in full_df.index:
-
-                    for col in DIFFERENCES_COLUMNS:
-                        full_df.at[idx, col] = row[col]
-
-                    updated_count += 1
-
-                else:
-
-                    new_row = pd.DataFrame(
-                        [row.to_dict()],
-                        columns=DIFFERENCES_COLUMNS
-                    )
-
-                    full_df = pd.concat(
-                        [
-                            full_df,
-                            new_row
-                        ],
-                        ignore_index=True
-                    )
-
-                    added_count += 1
-
-            full_df = clean_dataframe_as_text(full_df)
-
-            full_df = full_df[DIFFERENCES_COLUMNS]
-
-            save_differences_database(full_df)
-
-            st.session_state.differences_df = full_df.copy()
-
             st.success(
-                f"Записани редактирани редове във филтъра: {updated_count}. Добавени нови редове: {added_count}."
+                f"Записани са видимите редове от филтрирания изглед: {len(save_df)}"
             )
-
-            st.rerun()
 
         else:
 
-            full_df = edited_data_df.copy()
-
-            for col in DIFFERENCES_COLUMNS:
-                if col not in full_df.columns:
-                    full_df[col] = ""
-
-            full_df = full_df[DIFFERENCES_COLUMNS]
-
-            full_df = clean_dataframe_as_text(full_df)
-
-            st.session_state.undo_stack.append(
-                differences_df.copy()
-            )
-
-            st.session_state.redo_stack = []
-
-            st.session_state.differences_df = full_df.copy()
-
-            save_differences_database(
-                st.session_state.differences_df
-            )
-
             st.success(
-                "Всички промени са записани."
+                f"Записани са редове: {len(save_df)}"
             )
 
-            st.rerun()
-
+        st.rerun()
     # ==================================================
     # EXPORT / RELOAD
     # ==================================================
@@ -1876,6 +1887,7 @@ elif st.session_state.page == "New Claims":
             use_container_width=True,
             hide_index=True,
             num_rows="dynamic",
+            disabled=["id"],
             column_config={
                 "СТАТУС - Попълва се от централата!": st.column_config.SelectboxColumn(
                     "СТАТУС - Попълва се от централата!",
@@ -2045,7 +2057,7 @@ elif st.session_state.page == "Админ":
 # SQLITE CHECK
 # ======================================
 
-if st.button("🔍 Провери SQLite структура"):
+    if st.button("🔍 Провери SQLite структура"):
 
     conn = get_connection()
 
