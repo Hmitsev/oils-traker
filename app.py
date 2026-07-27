@@ -494,12 +494,69 @@ def load_differences_database():
 
         return load_differences_database_csv()
 
-    df = pd.DataFrame(columns=DIFFERENCES_COLUMNS)
-    save_differences_database(df)
-    return df
 
+# ======================================================
+# SQLITE ID MIGRATION
+# ======================================================
 
-def dataframe_hash(df):
+def migrate_sqlite_add_id():
+
+    conn = get_connection()
+
+    try:
+
+        df = pd.read_sql(
+            "SELECT * FROM differences",
+            conn
+        )
+
+        df = df.loc[:, ~df.columns.duplicated()].copy()
+
+        if "id" in df.columns:
+            conn.close()
+            return "SQLite таблицата вече има ID колона."
+
+        for col in DIFFERENCES_COLUMNS:
+            if col not in df.columns:
+                df[col] = ""
+
+        df = df[DIFFERENCES_COLUMNS]
+
+        df = clean_dataframe_as_text(df)
+
+        conn.execute("DROP TABLE IF EXISTS differences")
+
+        columns_sql = ", ".join(
+            [f'"{col}" TEXT' for col in DIFFERENCES_COLUMNS]
+        )
+
+        conn.execute(
+            f"""
+            CREATE TABLE differences (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                {columns_sql}
+            )
+            """
+        )
+
+        df.to_sql(
+            "differences",
+            conn,
+            if_exists="append",
+            index=False
+        )
+
+        conn.commit()
+
+        conn.close()
+
+        return f"Добавена е ID колона. Мигрирани редове: {len(df)}"
+
+    except Exception as e:
+
+        conn.close()
+
+        return f"Грешка при ID миграция: {e}"
     if df is None or df.empty:
         return "empty"
 
