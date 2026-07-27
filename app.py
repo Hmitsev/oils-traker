@@ -1205,13 +1205,6 @@ differences_df = st.session_state.differences_df.copy()
 # PAGE: DIFFERENCES
 # ======================================================
 
-if st.session_state.page == "Разлики":
-
-    st.markdown(
-        '<div class="section-title">📋 Основен списък с разлики</div>',
-        unsafe_allow_html=True
-    )
-
     st.markdown(
         """
         <div class="info-box">
@@ -1223,7 +1216,7 @@ if st.session_state.page == "Разлики":
         unsafe_allow_html=True
     )
 
-        # ==================================================
+    # ==================================================
     # SEARCH
     # ==================================================
 
