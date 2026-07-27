@@ -2052,10 +2052,49 @@ elif st.session_state.page == "Счетоводство":
         accounting_columns
     ]
 
-    st.metric(
+        st.metric(
         "Редове за счетоводство",
         len(st.session_state.accounting_queue)
     )
+
+    c1, c2, c3 = st.columns([1, 1, 5])
+
+    with c1:
+
+        if st.button("🧹 Изчисти списъка"):
+
+            st.session_state.accounting_queue = pd.DataFrame(
+                columns=accounting_columns
+            )
+
+            st.success(
+                "Списъкът за счетоводство е изчистен."
+            )
+
+            st.rerun()
+
+    with c2:
+
+        accounting_excel = io.BytesIO()
+
+        with pd.ExcelWriter(
+            accounting_excel,
+            engine="openpyxl"
+        ) as writer:
+
+            st.session_state.accounting_queue.to_excel(
+                writer,
+                index=False,
+                sheet_name="Accounting"
+            )
+
+        st.download_button(
+            "📥 Export Excel",
+            data=accounting_excel.getvalue(),
+            file_name="Accounting.xlsx",
+            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            key="accounting_selected_export"
+        )
 
     edited_accounting = st.data_editor(
         st.session_state.accounting_queue,
