@@ -2091,16 +2091,27 @@ elif st.session_state.page == "Счетоводство":
             st.rerun()
 
     with c2:
-        st.download_button(
-            "⬇️ Export CSV",
-            data=st.session_state.accounting_queue.to_csv(
-                index=False,
-                encoding="utf-8-sig"
-            ),
-            file_name="accounting_selected_rows.csv",
-            mime="text/csv",
-            key="accounting_selected_export"
+
+    accounting_excel = io.BytesIO()
+
+    with pd.ExcelWriter(
+        accounting_excel,
+        engine="openpyxl"
+    ) as writer:
+
+        st.session_state.accounting_queue.to_excel(
+            writer,
+            index=False,
+            sheet_name="Accounting"
         )
+
+    st.download_button(
+        "📥 Export Excel",
+        data=accounting_excel.getvalue(),
+        file_name="Accounting.xlsx",
+        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        key="accounting_selected_export"
+    )
 
     if not st.session_state.accounting_queue.empty:
 
