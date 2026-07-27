@@ -1300,16 +1300,27 @@ if st.session_state.page == "Разлики":
             key="filter_central_status"
         )
 
-    with f4:
+   with f4:
 
     st.write("")
     st.write("")
 
     if st.button("❌ Clear Filters"):
 
-        st.session_state.pop("filter_diff_status", None)
-        st.session_state.pop("filter_vendor_no", None)
-        st.session_state.pop("filter_central_status", None)
+        st.session_state.pop(
+            "filter_diff_status",
+            None
+        )
+
+        st.session_state.pop(
+            "filter_vendor_no",
+            None
+        )
+
+        st.session_state.pop(
+            "filter_central_status",
+            None
+        )
 
         st.rerun()
 
