@@ -1255,11 +1255,11 @@ if st.session_state.page == "Разлики":
 
         view_df = differences_df.copy()
 
-    # ==================================================
+        # ==================================================
     # FILTERS
     # ==================================================
 
-    f1, f2, f3, f4 = st.columns(4)
+    f1, f2, f3, f4 = st.columns([3, 3, 3, 1])
 
     with f1:
         diff_status_filter = st.selectbox(
@@ -1301,10 +1301,11 @@ if st.session_state.page == "Разлики":
         )
 
     with f4:
+
         st.write("")
         st.write("")
 
-        if st.button("❌ Clear Filters"):
+        if st.button("❌"):
 
             st.session_state.filter_diff_status = "Всички"
             st.session_state.filter_vendor_no = "Всички"
@@ -1342,7 +1343,7 @@ if st.session_state.page == "Разлики":
             )
         },
         key="differences_editor"
-
+    )
     if search.strip():
 
         st.warning(
