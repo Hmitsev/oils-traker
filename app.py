@@ -643,9 +643,7 @@ def dataframe_hash(df):
     if df is None or df.empty:
         return "empty"
 
-    raw = df.to_csv(
-        index=False
-    ).encode(
+    raw = df.to_csv(index=False).encode(
         "utf-8",
         errors="ignore"
     )
