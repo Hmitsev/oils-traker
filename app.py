@@ -2041,6 +2041,23 @@ elif st.session_state.page == "Админ":
     files_df = pd.DataFrame({"Файл": os.listdir(".")})
     st.dataframe(files_df, use_container_width=True, hide_index=True)
 
+# ======================================
+# SQLITE CHECK
+# ======================================
+
+if st.button("🔍 Провери SQLite структура"):
+
+    conn = get_connection()
+
+    df = pd.read_sql(
+        "SELECT * FROM differences LIMIT 5",
+        conn
+    )
+
+    conn.close()
+
+    st.write(df.columns.tolist())
+
     # ======================================
     # SQLITE ID MIGRATION
     # ======================================
