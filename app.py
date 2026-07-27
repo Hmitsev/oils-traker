@@ -1302,16 +1302,16 @@ if st.session_state.page == "Разлики":
 
     with f4:
 
-        st.write("")
-        st.write("")
+    st.write("")
+    st.write("")
 
-        if st.button("❌"):
+    if st.button("❌ Clear Filters"):
 
-            st.session_state.filter_diff_status = "Всички"
-            st.session_state.filter_vendor_no = "Всички"
-            st.session_state.filter_central_status = "Всички"
+        st.session_state.pop("filter_diff_status", None)
+        st.session_state.pop("filter_vendor_no", None)
+        st.session_state.pop("filter_central_status", None)
 
-            st.rerun()
+        st.rerun()
 
     if diff_status_filter != "Всички":
         view_df = view_df[
