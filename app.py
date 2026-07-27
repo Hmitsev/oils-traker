@@ -421,6 +421,7 @@ def load_master_database():
 
 
 def save_differences_database(df):
+
     df = df.copy()
 
     df = df.loc[:, ~df.columns.duplicated()].copy()
@@ -430,8 +431,19 @@ def save_differences_database(df):
             df[col] = ""
 
     df = df[DIFFERENCES_COLUMNS]
+
     df = clean_dataframe_as_text(df)
-    df.to_csv(DIFFERENCES_DB_FILE, index=False, encoding="utf-8-sig")
+
+    conn = get_connection()
+
+    df.to_sql(
+        "differences",
+        conn,
+        if_exists="replace",
+        index=False
+    )
+
+    conn.close()
 
 
 def load_differences_database_csv():
