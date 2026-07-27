@@ -1424,7 +1424,7 @@ if st.session_state.page == "Разлики":
         if st.button("🔄 Презареди"):
             st.session_state.differences_df = load_differences_database()
             st.rerun()
-`
+  
 # ======================================================
 # PAGE: NEW CLAIMS
 # ======================================================
