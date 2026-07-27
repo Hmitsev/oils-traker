@@ -1254,7 +1254,7 @@ if st.session_state.page == "Разлики":
     )
 
     view_df = differences_df.copy()
-    # ==================================================
+        # ==================================================
     # FILTERS
     # ==================================================
 
@@ -1314,6 +1314,22 @@ if st.session_state.page == "Разлики":
             view_df["СТАТУС - Попълва се от централата!"]
             == central_status_filter
         ]
+
+    edited_df = st.data_editor(
+        view_df,
+        use_container_width=True,
+        hide_index=True,
+        num_rows="dynamic",
+        column_config={
+            "СТАТУС - Попълва се от централата!":
+            st.column_config.SelectboxColumn(
+                "СТАТУС - Попълва се от централата!",
+                options=STATUS_OPTIONS,
+                required=False,
+            )
+        },
+        key="differences_editor"
+    )
 
     if search.strip():
 
