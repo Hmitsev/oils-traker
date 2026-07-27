@@ -2103,7 +2103,7 @@ elif st.session_state.page == "Счетоводство":
             writer,
             index=False,
             sheet_name="Accounting"
-           )
+        )
 
     st.download_button(
         "📥 Export Excel",
@@ -2112,6 +2112,7 @@ elif st.session_state.page == "Счетоводство":
         mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         key="accounting_selected_export"
     )
+`
 
     if not st.session_state.accounting_queue.empty:
 
