@@ -1248,18 +1248,33 @@ if st.session_state.page == "Разлики":
         unsafe_allow_html=True
     )
 
+        # ==================================================
+    # SEARCH
+    # ==================================================
+
     search = st.text_input(
         "Търсене в основния списък",
-        placeholder="Доставчик, вътрешен номер, активен номер, номер прием..."
+        placeholder="Доставчик, вътрешен номер, активен номер, номер прием...",
+        key="main_search"
     )
 
     view_df = differences_df.copy()
 
     # ==================================================
+    # CLEAR FILTER CALLBACK
+    # ==================================================
+
+    def clear_difference_filters():
+        st.session_state["main_search"] = ""
+        st.session_state["filter_diff_status"] = "Всички"
+        st.session_state["filter_vendor_no"] = "Всички"
+        st.session_state["filter_central_status"] = "Всички"
+
+    # ==================================================
     # FILTERS
     # ==================================================
 
-    f1, f2, f3, f4 = st.columns([3, 3, 3, 1])
+    f1, f2, f3, f4, f5 = st.columns([3, 3, 3, 1, 1])
 
     with f1:
         diff_status_filter = st.selectbox(
@@ -1270,7 +1285,8 @@ if st.session_state.page == "Разлики":
                 .astype(str)
                 .unique()
                 .tolist()
-            )
+            ),
+            key="filter_diff_status"
         )
 
     with f2:
@@ -1282,7 +1298,8 @@ if st.session_state.page == "Разлики":
                 .astype(str)
                 .unique()
                 .tolist()
-            )
+            ),
+            key="filter_vendor_no"
         )
 
     with f3:
@@ -1294,21 +1311,40 @@ if st.session_state.page == "Разлики":
                 .astype(str)
                 .unique()
                 .tolist()
-            )
+            ),
+            key="filter_central_status"
         )
 
+    filters_active = (
+        search.strip() != ""
+        or diff_status_filter != "Всички"
+        or vendor_filter != "Всички"
+        or central_status_filter != "Всички"
+    )
+
     with f4:
-
         st.write("")
         st.write("")
 
-        clear_filters = st.button("❌")
+        st.button(
+            "❌",
+            key="clear_filters_btn",
+            on_click=clear_difference_filters
+        )
 
-    if clear_filters:
+    with f5:
+        st.write("")
+        st.write("")
 
-        diff_status_filter = "Всички"
-        vendor_filter = "Всички"
-        central_status_filter = "Всички"
+        save_filtered_clicked = st.button(
+            "💾 SAVE",
+            key="save_filtered_view_btn",
+            disabled=not filters_active
+        )
+
+    # ==================================================
+    # APPLY FILTERS
+    # ==================================================
 
     if diff_status_filter != "Всички":
         view_df = view_df[
@@ -1326,6 +1362,24 @@ if st.session_state.page == "Разлики":
             == central_status_filter
         ]
 
+    if search.strip():
+
+        search_value = search.strip().lower()
+
+        mask = view_df.apply(
+            lambda row: row.astype(str)
+            .str.lower()
+            .str.contains(search_value, na=False)
+            .any(),
+            axis=1
+        )
+
+        view_df = view_df[mask]
+
+    # ==================================================
+    # MAIN DATA EDITOR
+    # ==================================================
+
     edited_df = st.data_editor(
         view_df,
         use_container_width=True,
@@ -1342,18 +1396,82 @@ if st.session_state.page == "Разлики":
         key="differences_editor"
     )
 
-    filters_active = (
-        search.strip() != ""
-        or diff_status_filter != "Всички"
-        or vendor_filter != "Всички"
-        or central_status_filter != "Всички"
-    )
+    # ==================================================
+    # SAVE LOGIC
+    # ==================================================
 
     if filters_active:
 
         st.warning(
-            "Има активен филтър. Редакциите не се записват докато не върнеш всички филтри на 'Всички'."
+            "Работиш във филтриран изглед. Автоматичното записване е изключено, за да не се презапише цялата база само с филтрираните редове. Ако искаш да запишеш редакциите във филтъра, натисни 💾 SAVE."
         )
+
+        if save_filtered_clicked:
+
+            full_df = st.session_state.differences_df.copy()
+
+            for col in DIFFERENCES_COLUMNS:
+                if col not in full_df.columns:
+                    full_df[col] = ""
+
+            full_df = full_df[DIFFERENCES_COLUMNS]
+
+            edited_filtered_df = edited_df.copy()
+
+            for col in DIFFERENCES_COLUMNS:
+                if col not in edited_filtered_df.columns:
+                    edited_filtered_df[col] = ""
+
+            edited_filtered_df = edited_filtered_df[DIFFERENCES_COLUMNS]
+
+            st.session_state.undo_stack.append(
+                full_df.copy()
+            )
+
+            st.session_state.redo_stack = []
+
+            updated_count = 0
+            added_count = 0
+
+            for idx, row in edited_filtered_df.iterrows():
+
+                if idx in full_df.index:
+
+                    for col in DIFFERENCES_COLUMNS:
+                        full_df.at[idx, col] = row[col]
+
+                    updated_count += 1
+
+                else:
+
+                    new_row = pd.DataFrame(
+                        [row.to_dict()],
+                        columns=DIFFERENCES_COLUMNS
+                    )
+
+                    full_df = pd.concat(
+                        [
+                            full_df,
+                            new_row
+                        ],
+                        ignore_index=True
+                    )
+
+                    added_count += 1
+
+            full_df = clean_dataframe_as_text(full_df)
+
+            full_df = full_df[DIFFERENCES_COLUMNS]
+
+            save_differences_database(full_df)
+
+            st.session_state.differences_df = full_df.copy()
+
+            st.success(
+                f"Записани редактирани редове във филтъра: {updated_count}. Добавени нови редове: {added_count}."
+            )
+
+            st.rerun()
 
     else:
 
@@ -1375,6 +1493,10 @@ if st.session_state.page == "Разлики":
             )
 
             st.success("Промените са записани автоматично.")
+
+    # ==================================================
+    # EXPORT / RELOAD
+    # ==================================================
 
     c1, c2, c3 = st.columns([1, 1, 5])
 
