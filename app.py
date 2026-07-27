@@ -2,6 +2,7 @@ import os
 import re
 import io
 import hashlib
+import sqlite3
 from datetime import datetime
 
 import pandas as pd
@@ -26,6 +27,7 @@ st.set_page_config(
 
 MASTER_DB_FILE = "master_database.csv"
 DIFFERENCES_DB_FILE = "differences_database.csv"
+DB_FILE = "differences.db"
 
 MASTER_REQUIRED_COLUMNS = [
     "Доставчик",
@@ -226,7 +228,15 @@ def clean_dataframe_as_text(df):
     for col in df.columns:
         df[col] = df[col].map(clean_text)
     return df
+# ======================================================
+# SQLITE
+# ======================================================
 
+def get_connection():
+    return sqlite3.connect(
+        DB_FILE,
+        check_same_thread=False
+    )
 @st.cache_data
 def load_cross_reference_lookup():
 
@@ -1134,7 +1144,20 @@ if "accounting_queue" not in st.session_state:
         ]
     )    
 
+if st.button("🔧 Create SQLite DB"):
 
+    conn = get_connection()
+
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS differences (
+            id INTEGER PRIMARY KEY AUTOINCREMENT
+        )
+    """)
+
+    conn.commit()
+    conn.close()
+
+    st.success("SQLite базата е създадена.")
 # ======================================================
 # HEADER
 # ======================================================
