@@ -12,7 +12,7 @@ import streamlit as st
 # APP CONFIG
 # ======================================================
 
-st.set_page_config(
+st.set_page_config(if st.button("➡️ Redo"):
     page_title="Differences Portal Inter Cars",
     page_icon="📦",
     layout="wide",
@@ -1424,6 +1424,7 @@ if st.session_state.page == "Разлики":
         if st.button("🔄 Презареди"):
             st.session_state.differences_df = load_differences_database()
             st.rerun()
+`
 # ======================================================
 # PAGE: NEW CLAIMS
 # ======================================================
