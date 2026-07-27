@@ -1678,165 +1678,107 @@ if st.button("📋 Копирай избраните към Счетоводст
         )
 
         st.rerun()
-    # ==================================================
-    # SAVE LOGIC - ONLY WITH SAVE BUTTON
-    # ==================================================
+# ==================================================
+# SAVE LOGIC - ONLY WITH SAVE BUTTON
+# ==================================================
+
+if filters_active:
+
+    st.warning(
+        "Работиш във филтриран изглед. Промените НЕ се записват автоматично. Натисни 💾 SAVE, за да запишеш само видимите редактирани редове по ID."
+    )
+
+else:
+
+    st.info(
+        "Няма активен филтър. Промените НЕ се записват автоматично. Натисни 💾 SAVE, за да запишеш."
+    )
+
+if save_clicked:
+
+    save_df = edited_data_df.copy()
+
+    save_df = save_df.loc[:, ~save_df.columns.duplicated()].copy()
+
+    st.session_state.undo_stack.append(
+        st.session_state.differences_df.copy()
+    )
+
+    st.session_state.redo_stack = []
+
+    save_differences_database(save_df)
+
+    st.session_state.differences_df = load_differences_database()
 
     if filters_active:
 
-        st.warning(
-            "Работиш във филтриран изглед. Промените НЕ се записват автоматично. Натисни 💾 SAVE, за да запишеш само видимите редактирани редове по ID."
+        st.success(
+            f"Записани са видимите редове от филтрирания изглед: {len(save_df)}"
         )
 
     else:
 
-        st.info(
-            "Няма активен филтър. Промените НЕ се записват автоматично. Натисни 💾 SAVE, за да запишеш."
+        st.success(
+            f"Записани са редове: {len(save_df)}"
         )
 
-    if save_clicked:
+    st.rerun()
+# ==================================================
+# EXPORT / RELOAD
+# ==================================================
 
-        save_df = edited_data_df.copy()
+c1, c2, c3 = st.columns([1, 1, 5])
 
-        save_df = save_df.loc[:, ~save_df.columns.duplicated()].copy()
+with c1:
+    st.download_button(
+        "⬇️ Export CSV",
+        data=st.session_state.differences_df.to_csv(
+            index=False,
+            encoding="utf-8-sig"
+        ),
+        file_name="differences_database.csv",
+        mime="text/csv"
+    )
 
-        st.session_state.undo_stack.append(
-            st.session_state.differences_df.copy()
-        )
-
-        st.session_state.redo_stack = []
-
-        save_differences_database(save_df)
-
+with c2:
+    if st.button("🔄 Презареди"):
         st.session_state.differences_df = load_differences_database()
-
-        if filters_active:
-
-            st.success(
-                f"Записани са видимите редове от филтрирания изглед: {len(save_df)}"
-            )
-
-        else:
-
-            st.success(
-                f"Записани са редове: {len(save_df)}"
-            )
-
         st.rerun()
-    # ==================================================
-    # EXPORT / RELOAD
-    # ==================================================
 
-    c1, c2, c3 = st.columns([1, 1, 5])
+ # ==================================================
+# PASTE ROWS FROM EXCEL
+# ==================================================
 
-    with c1:
-        st.download_button(
-            "⬇️ Export CSV",
-            data=st.session_state.differences_df.to_csv(
-                index=False,
-                encoding="utf-8-sig"
-            ),
-            file_name="differences_database.csv",
-            mime="text/csv"
-        )
+st.divider()
 
-    with c2:
-        if st.button("🔄 Презареди"):
-            st.session_state.differences_df = load_differences_database()
-            st.rerun()
-    
-     # ==================================================
-    # PASTE ROWS FROM EXCEL
-    # ==================================================
+st.subheader("📋 Добавяне на редове от Excel")
 
-    st.divider()
+paste_text = st.text_area(
+    "Постави редове директно от Excel",
+    height=150,
+    key="excel_paste_area"
+)
 
-    st.subheader("📋 Добавяне на редове от Excel")
+if st.button("➕ Добави редове от Excel"):
 
-    paste_text = st.text_area(
-        "Постави редове директно от Excel",
-        height=150,
-        key="excel_paste_area"
-    )
+    if paste_text.strip():
 
-    if st.button("➕ Добави редове от Excel"):
+        rows = []
 
-        if paste_text.strip():
+        for line in paste_text.strip().split("\n"):
 
-            rows = []
+            values = line.split("\t")
 
-            for line in paste_text.strip().split("\n"):
+            row = {col: "" for col in DIFFERENCES_COLUMNS}
 
-                values = line.split("\t")
+            for i, value in enumerate(values):
 
-                row = {col: "" for col in DIFFERENCES_COLUMNS}
+                if i < len(DIFFERENCES_COLUMNS):
+                    row[DIFFERENCES_COLUMNS[i]] = value.strip()
 
-                for i, value in enumerate(values):
+            rows.append(row)
 
-                    if i < len(DIFFERENCES_COLUMNS):
-                        row[DIFFERENCES_COLUMNS[i]] = value.strip()
-
-                rows.append(row)
-
-            new_df = pd.DataFrame(rows)
-
-            st.session_state.undo_stack.append(
-                st.session_state.differences_df.copy()
-            )
-
-            st.session_state.differences_df = pd.concat(
-                [
-                    st.session_state.differences_df,
-                    new_df
-                ],
-                ignore_index=True
-            )
-
-            save_differences_database(
-                st.session_state.differences_df
-            )
-
-            st.success(
-                f"Добавени редове: {len(new_df)}"
-            )
-
-            st.rerun()
-
-        # ==================================================
-    # INSERT ROW BELOW
-    # ==================================================
-
-    st.divider()
-
-    st.subheader("➕ Добавяне на празен ред")
-
-    row_count = max(
-        1,
-        len(st.session_state.differences_df)
-    )
-
-    insert_after_row = st.number_input(
-        "Добави след ред №",
-        min_value=1,
-        max_value=row_count,
-        value=row_count,
-        step=1,
-        key="insert_after_row_input"
-    )
-
-    if st.button("➕ Вмъкни празен ред"):
-
-        empty_row = pd.DataFrame(
-            [{col: "" for col in DIFFERENCES_COLUMNS}]
-        )
-
-        top_part = st.session_state.differences_df.iloc[
-            :insert_after_row
-        ]
-
-        bottom_part = st.session_state.differences_df.iloc[
-            insert_after_row:
-        ]
+        new_df = pd.DataFrame(rows)
 
         st.session_state.undo_stack.append(
             st.session_state.differences_df.copy()
@@ -1844,9 +1786,8 @@ if st.button("📋 Копирай избраните към Счетоводст
 
         st.session_state.differences_df = pd.concat(
             [
-                top_part,
-                empty_row,
-                bottom_part
+                st.session_state.differences_df,
+                new_df
             ],
             ignore_index=True
         )
@@ -1856,10 +1797,69 @@ if st.button("📋 Копирай избраните към Счетоводст
         )
 
         st.success(
-            f"Добавен е нов празен ред след ред {insert_after_row}"
+            f"Добавени редове: {len(new_df)}"
         )
 
         st.rerun()
+
+    # ==================================================
+# INSERT ROW BELOW
+# ==================================================
+
+st.divider()
+
+st.subheader("➕ Добавяне на празен ред")
+
+row_count = max(
+    1,
+    len(st.session_state.differences_df)
+)
+
+insert_after_row = st.number_input(
+    "Добави след ред №",
+    min_value=1,
+    max_value=row_count,
+    value=row_count,
+    step=1,
+    key="insert_after_row_input"
+)
+
+if st.button("➕ Вмъкни празен ред"):
+
+    empty_row = pd.DataFrame(
+        [{col: "" for col in DIFFERENCES_COLUMNS}]
+    )
+
+    top_part = st.session_state.differences_df.iloc[
+        :insert_after_row
+    ]
+
+    bottom_part = st.session_state.differences_df.iloc[
+        insert_after_row:
+    ]
+
+    st.session_state.undo_stack.append(
+        st.session_state.differences_df.copy()
+    )
+
+    st.session_state.differences_df = pd.concat(
+        [
+            top_part,
+            empty_row,
+            bottom_part
+        ],
+        ignore_index=True
+    )
+
+    save_differences_database(
+        st.session_state.differences_df
+    )
+
+    st.success(
+        f"Добавен е нов празен ред след ред {insert_after_row}"
+    )
+
+    st.rerun()
 # ======================================================
 # PAGE: NEW CLAIMS
 # ======================================================
