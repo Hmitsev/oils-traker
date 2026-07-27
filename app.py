@@ -1342,10 +1342,17 @@ if st.session_state.page == "Разлики":
         key="differences_editor"
     )
 
-    if search.strip():
+        filters_active = (
+        search.strip() != ""
+        or diff_status_filter != "Всички"
+        or vendor_filter != "Всички"
+        or central_status_filter != "Всички"
+    )
+
+    if filters_active:
 
         st.warning(
-            "Редактираш филтриран изглед. За реално записване изчисти търсенето."
+            "Има активен филтър. Редакциите не се записват докато не върнеш всички филтри на 'Всички'."
         )
 
     else:
