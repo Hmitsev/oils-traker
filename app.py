@@ -2055,24 +2055,28 @@ elif st.session_state.page == "Админ":
     st.subheader("Файлове в проекта")
 
     files_df = pd.DataFrame({"Файл": os.listdir(".")})
-    st.dataframe(files_df, use_container_width=True, hide_index=True)
-
-# ======================================
-# SQLITE CHECK
-# ======================================
-
-if st.button("🔍 Провери SQLite структура"):
-
-    conn = get_connection()
-
-    df = pd.read_sql(
-        "SELECT * FROM differences LIMIT 5",
-        conn
+    st.dataframe(
+        files_df,
+        use_container_width=True,
+        hide_index=True
     )
 
-    conn.close()
+    # ======================================
+    # SQLITE CHECK
+    # ======================================
 
-    st.write(df.columns.tolist())
+    if st.button("🔍 Провери SQLite структура"):
+
+        conn = get_connection()
+
+        df = pd.read_sql(
+            "SELECT * FROM differences LIMIT 5",
+            conn
+        )
+
+        conn.close()
+
+        st.write(df.columns.tolist())
 
     # ======================================
     # SQLITE ID MIGRATION
@@ -2098,51 +2102,99 @@ if st.button("🔍 Провери SQLite структура"):
     )
 
     if st.button("➕ Добави към Master Database"):
+
         if manual.empty:
+
             st.warning("Няма въведени редове.")
+
         else:
+
             current_master = load_master_database()
-            updated_master = pd.concat([current_master, manual], ignore_index=True)
+
+            updated_master = pd.concat(
+                [
+                    current_master,
+                    manual
+                ],
+                ignore_index=True
+            )
+
             updated_master = clean_dataframe_as_text(updated_master)
 
-            updated_master["_key_internal"] = updated_master["Вътрешен номер"].map(normalize_key)
-            updated_master["_key_active"] = updated_master["Активен номер"].map(normalize_key)
-            updated_master["_dedupe_key"] = updated_master["_key_internal"] + "||" + updated_master["_key_active"]
-            updated_master = updated_master.drop_duplicates(subset=["_dedupe_key"], keep="first")
-            updated_master = updated_master.drop(columns=["_key_internal", "_key_active", "_dedupe_key"])
+            updated_master["_key_internal"] = updated_master[
+                "Вътрешен номер"
+            ].map(normalize_key)
+
+            updated_master["_key_active"] = updated_master[
+                "Активен номер"
+            ].map(normalize_key)
+
+            updated_master["_dedupe_key"] = (
+                updated_master["_key_internal"]
+                + "||"
+                + updated_master["_key_active"]
+            )
+
+            updated_master = updated_master.drop_duplicates(
+                subset=["_dedupe_key"],
+                keep="first"
+            )
+
+            updated_master = updated_master.drop(
+                columns=[
+                    "_key_internal",
+                    "_key_active",
+                    "_dedupe_key"
+                ]
+            )
 
             save_master_database(updated_master)
+
             st.session_state.master_df = updated_master
-            st.success("Ръчно добавените редове са записани в Master Database.")
+
+            st.success(
+                "Ръчно добавените редове са записани в Master Database."
+            )
 
     st.divider()
 
     danger = st.checkbox("Покажи опасни действия")
 
     if danger:
+
         c1, c2 = st.columns(2)
 
         with c1:
+
             if st.button("🧹 Изчисти основния списък Разлики"):
+
                 empty = pd.DataFrame(columns=DIFFERENCES_COLUMNS)
+
                 save_differences_database(empty)
-                st.session_state.differences_df = empty
+
+                st.session_state.differences_df = load_differences_database()
+
                 st.success("Основният списък е изчистен.")
 
+                st.rerun()
+
         with c2:
+
             if st.button("🧹 Изтрий Master Database и пресъздай"):
+
                 if os.path.exists(MASTER_DB_FILE):
                     os.remove(MASTER_DB_FILE)
 
                 new_master, source_log = build_master_database_from_excels()
+
                 save_master_database(new_master)
+
                 st.session_state.master_df = new_master
 
                 st.success("Master Database е пресъздадена.")
+
                 if source_log:
                     st.caption("Източници: " + " | ".join(source_log))
-
-
 # ======================================================
 # FOOTER
 # ======================================================
