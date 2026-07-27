@@ -1205,6 +1205,8 @@ differences_df = st.session_state.differences_df.copy()
 # PAGE: DIFFERENCES
 # ======================================================
 
+if st.session_state.page == "Разлики":
+
     st.markdown(
         """
         <div class="info-box">
