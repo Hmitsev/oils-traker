@@ -1207,17 +1207,6 @@ differences_df = st.session_state.differences_df.copy()
 
 if st.session_state.page == "Разлики":
 
-    st.markdown(
-        """
-        <div class="info-box">
-        Основният прозорец пази колоните в същия ред като структурата.
-        Можеш да редактираш директно таблицата.
-        Включени са Undo / Redo.
-        </div>
-        """,
-        unsafe_allow_html=True
-    )
-
     # ==================================================
     # SEARCH
     # ==================================================
