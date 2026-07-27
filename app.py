@@ -1921,7 +1921,7 @@ elif st.session_state.page == "New Claims":
         s3.metric("Минуси", int((diff_values < 0).sum()))
         s4.metric("Нула / празни", int((diff_values == 0).sum()))
 
-            if confirm_clicked:
+    if confirm_clicked:
 
         preview = st.session_state.preview_claims_df.copy()
 
