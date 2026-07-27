@@ -2089,44 +2089,28 @@ elif st.session_state.page == "Счетоводство":
 
             st.success("Списъкът за счетоводство е изчистен.")
             st.rerun()
-
     with c2:
 
-    accounting_excel = io.BytesIO()
+        accounting_excel = io.BytesIO()
 
-    with pd.ExcelWriter(
-        accounting_excel,
-        engine="openpyxl"
-    ) as writer:
+        with pd.ExcelWriter(
+            accounting_excel,
+            engine="openpyxl"
+        ) as writer:
 
-        st.session_state.accounting_queue.to_excel(
-            writer,
-            index=False,
-            sheet_name="Accounting"
-        )
+            st.session_state.accounting_queue.to_excel(
+                writer,
+                index=False,
+                sheet_name="Accounting"
+            )
 
-    st.download_button(
-        "📥 Export Excel",
-        data=accounting_excel.getvalue(),
-        file_name="Accounting.xlsx",
-        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        key="accounting_selected_export"
-    )
-
-    if not st.session_state.accounting_queue.empty:
-
-        copy_text = st.session_state.accounting_queue.to_csv(
-            index=False,
-            sep="\t"
-        )
-
-        st.text_area(
-            "Готов текст за копиране към счетоводство",
-            value=copy_text,
-            height=240,
-            key="accounting_selected_copy_text"
-        )
-
+        st.download_button(
+            "📥 Export Excel",
+            data=accounting_excel.getvalue(),
+            file_name="Accounting.xlsx",
+            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            key="accounting_selected_export"
+        )        
 
 # ======================================================
 # PAGE: ADMIN
