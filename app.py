@@ -12,7 +12,7 @@ import streamlit as st
 # APP CONFIG
 # ======================================================
 
-st.set_page_config(if st.button("➡️ Redo"):
+st.set_page_config(
     page_title="Differences Portal Inter Cars",
     page_icon="📦",
     layout="wide",
