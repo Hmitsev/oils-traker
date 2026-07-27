@@ -1947,7 +1947,7 @@ elif st.session_state.page == "Админ":
 
     files_df = pd.DataFrame({"Файл": os.listdir(".")})
     st.dataframe(files_df, use_container_width=True, hide_index=True)
-    if st.button("📥 Мигрирай CSV към SQLite"):
+if st.button("📥 Мигрирай CSV към SQLite"):
 
     conn = get_connection()
 
