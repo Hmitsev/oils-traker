@@ -1584,7 +1584,7 @@ else:
 
     edited_df = st.data_editor(
     display_df_for_editor,
-    if editor_ids is not None:
+if editor_ids is not None:
     edited_df.insert(
         0,
         "id",
