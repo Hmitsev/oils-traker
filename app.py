@@ -1396,17 +1396,32 @@ if st.session_state.page == "Разлики":
         key="differences_editor"
     )
 
-    # ==================================================
+        # ==================================================
     # SAVE LOGIC
     # ==================================================
+
+    filters_active = (
+        search.strip() != ""
+        or diff_status_filter != "Всички"
+        or vendor_filter != "Всички"
+        or central_status_filter != "Всички"
+    )
 
     if filters_active:
 
         st.warning(
-            "Работиш във филтриран изглед. Автоматичното записване е изключено, за да не се презапише цялата база само с филтрираните редове. Ако искаш да запишеш редакциите във филтъра, натисни 💾 SAVE."
+            "Работиш във филтриран изглед. Промените няма да се запишат автоматично. Натисни 💾 SAVE, за да запишеш само редактираните редове от филтъра обратно в цялата база."
         )
 
-        if save_filtered_clicked:
+    else:
+
+        st.info(
+            "Няма активен филтър. Натисни 💾 SAVE, за да запишеш всички промени."
+        )
+
+    if save_clicked:
+
+        if filters_active:
 
             full_df = st.session_state.differences_df.copy()
 
@@ -1473,6 +1488,35 @@ if st.session_state.page == "Разлики":
 
             st.rerun()
 
+        else:
+
+            full_df = edited_df.copy()
+
+            for col in DIFFERENCES_COLUMNS:
+                if col not in full_df.columns:
+                    full_df[col] = ""
+
+            full_df = full_df[DIFFERENCES_COLUMNS]
+
+            full_df = clean_dataframe_as_text(full_df)
+
+            st.session_state.undo_stack.append(
+                differences_df.copy()
+            )
+
+            st.session_state.redo_stack = []
+
+            st.session_state.differences_df = full_df.copy()
+
+            save_differences_database(
+                st.session_state.differences_df
+            )
+
+            st.success(
+                "Всички промени са записани."
+            )
+
+            st.rerun()
     else:
 
     if st.button("💾 SAVE", use_container_width=True):
