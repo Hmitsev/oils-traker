@@ -1624,17 +1624,20 @@ edited_data_df = edited_df.drop(
     errors="ignore"
 ).copy()
 
-    # ==================================================
-    # COPY SELECTED ROWS TO ACCOUNTING
-    # ==================================================
+# ==================================================
+# COPY SELECTED ROWS TO ACCOUNTING
+# ==================================================
 
-    if st.button("📋 Копирай избраните към Счетоводство"):
+if st.button("📋 Копирай избраните към Счетоводство"):
 
-        if selected_for_accounting.empty:
+    if selected_for_accounting.empty:
 
-            st.warning("Няма маркирани редове за копиране към Счетоводство.")
+        st.warning(
+            "Няма маркирани редове за копиране към Счетоводство."
+        )
 
-        else:
+    else:
+        ...
 
             accounting_cols = [
                 "Вътрешен номер",
