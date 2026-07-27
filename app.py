@@ -1730,15 +1730,25 @@ if st.button("📋 Копирай избраните към Счетоводст
 c1, c2, c3 = st.columns([1, 1, 5])
 
 with c1:
-    st.download_button(
-        "⬇️ Export CSV",
-        data=st.session_state.differences_df.to_csv(
-            index=False,
-            encoding="utf-8-sig"
-        ),
-        file_name="differences_database.csv",
-        mime="text/csv"
+    excel_buffer = io.BytesIO()
+
+with pd.ExcelWriter(
+    excel_buffer,
+    engine="openpyxl"
+) as writer:
+
+    st.session_state.differences_df.to_excel(
+        writer,
+        index=False,
+        sheet_name="Differences"
     )
+
+st.download_button(
+    "📥 Export Excel",
+    data=excel_buffer.getvalue(),
+    file_name="Differences.xlsx",
+    mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+)
 
 with c2:
     if st.button("🔄 Презареди"):
