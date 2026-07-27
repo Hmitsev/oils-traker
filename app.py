@@ -1539,28 +1539,7 @@ if st.session_state.page == "Разлики":
         if st.button("🔄 Презареди"):
             st.session_state.differences_df = load_differences_database()
             st.rerun()
-    # ==================================================
-    # EXPORT / RELOAD
-    # ==================================================
-
-    c1, c2, c3 = st.columns([1, 1, 5])
-
-    with c1:
-        st.download_button(
-            "⬇️ Export CSV",
-            data=st.session_state.differences_df.to_csv(
-                index=False,
-                encoding="utf-8-sig"
-            ),
-            file_name="differences_database.csv",
-            mime="text/csv"
-        )
-
-    with c2:
-        if st.button("🔄 Презареди"):
-            st.session_state.differences_df = load_differences_database()
-            st.rerun()
-
+    
      # ==================================================
     # PASTE ROWS FROM EXCEL
     # ==================================================
