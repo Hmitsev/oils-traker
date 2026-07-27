@@ -1475,24 +1475,21 @@ if st.session_state.page == "Разлики":
 
     else:
 
-        old_hash = dataframe_hash(differences_df)
-        new_hash = dataframe_hash(edited_df)
+            if st.button("💾 SAVE", use_container_width=True):
 
-        if old_hash != new_hash:
+        st.session_state.undo_stack.append(
+            differences_df.copy()
+        )
 
-            st.session_state.undo_stack.append(
-                differences_df.copy()
-            )
+        st.session_state.redo_stack = []
 
-            st.session_state.redo_stack = []
+        st.session_state.differences_df = edited_df.copy()
 
-            st.session_state.differences_df = edited_df.copy()
+        save_differences_database(
+            st.session_state.differences_df
+        )
 
-            save_differences_database(
-                st.session_state.differences_df
-            )
-
-            st.success("Промените са записани автоматично.")
+        st.success("Промените са записани.")
 
     # ==================================================
     # EXPORT / RELOAD
