@@ -1212,34 +1212,6 @@ if st.session_state.page == "Разлики":
         unsafe_allow_html=True
     )
 
-    total_rows = len(differences_df)
-
-    if "Difference" in differences_df.columns:
-        diff_num = safe_numeric(differences_df["Difference"])
-        plus_rows = int((diff_num > 0).sum())
-        minus_rows = int((diff_num < 0).sum())
-    else:
-        plus_rows = 0
-        minus_rows = 0
-
-    if "СТАТУС - Попълва се от централата!" in differences_df.columns:
-        open_rows = int(
-            differences_df["СТАТУС - Попълва се от централата!"]
-            .astype(str)
-            .str.lower()
-            .isin(["", "нова", "подадена", "чака отговор", "обработва се"])
-            .sum()
-        )
-    else:
-        open_rows = 0
-
-    k1, k2, k3, k4 = st.columns(4)
-
-    k1.metric("Всички редове", total_rows)
-    k2.metric("Плюсове", plus_rows)
-    k3.metric("Минуси", minus_rows)
-    k4.metric("Отворени / необработени", open_rows)
-
     st.markdown(
         """
         <div class="info-box">
