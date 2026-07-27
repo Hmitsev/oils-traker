@@ -1144,20 +1144,15 @@ if "accounting_queue" not in st.session_state:
         ]
     )    
 
-if st.button("🔧 Create SQLite DB"):
+# ======================================================
+# SQLITE INIT
+# ======================================================
 
+try:
     conn = get_connection()
-
-    conn.execute("""
-        CREATE TABLE IF NOT EXISTS differences (
-            id INTEGER PRIMARY KEY AUTOINCREMENT
-        )
-    """)
-
-    conn.commit()
     conn.close()
-
-    st.success("SQLite базата е създадена.")
+except Exception as e:
+    st.error(f"SQLite error: {e}")
 # ======================================================
 # HEADER
 # ======================================================
