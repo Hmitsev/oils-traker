@@ -1170,7 +1170,7 @@ st.markdown("</div>", unsafe_allow_html=True)
 
 st.markdown('<div class="menu-wrapper">', unsafe_allow_html=True)
 
-m1, m3, m4, m5 = st.columns(4)
+m1, m3, m4, m5, m6 = st.columns(5)
 
 with m1:
     if st.button("📋 Разлики"):
@@ -1187,12 +1187,12 @@ with m4:
 with m5:
     if st.button("⚙️ Админ"):
         st.session_state.page = "Админ"
+
 with m6:
     if st.button("📊 Статистика"):
-        st.session_state.page = "📊 Статистика"        
+        st.session_state.page = "📊 Статистика"
 
 st.markdown("</div>", unsafe_allow_html=True)
-
 
 # ======================================================
 # GLOBAL DATA
