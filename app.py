@@ -1637,43 +1637,46 @@ if st.button("📋 Копирай избраните към Счетоводст
         )
 
     else:
-        ...
 
-            accounting_cols = [
-                "Вътрешен номер",
-                "Активен номер",
-                "№ документа за разлики",
-                "Дата на обработка на докумнет",
-                "Допълнителен коментар"
-            ]
+        accounting_cols = [
+            "Вътрешен номер",
+            "Активен номер",
+            "№ документа за разлики",
+            "Дата на обработка на докумнет",
+            "Допълнителен коментар"
+        ]
 
-            accounting_rows = selected_for_accounting.copy()
+        accounting_rows = selected_for_accounting.copy()
 
-            for col in accounting_cols:
-                if col not in accounting_rows.columns:
-                    accounting_rows[col] = ""
+        for col in accounting_cols:
+            if col not in accounting_rows.columns:
+                accounting_rows[col] = ""
 
-            accounting_rows = accounting_rows[accounting_cols].copy()
+        accounting_rows = accounting_rows[
+            accounting_cols
+        ].copy()
 
-            accounting_rows["Тип операция"] = "Прием"
+        accounting_rows["Тип операция"] = "Прием"
 
-            st.session_state.accounting_queue = pd.concat(
-                [
-                    st.session_state.accounting_queue,
-                    accounting_rows
-                ],
-                ignore_index=True
-            )
+        st.session_state.accounting_queue = pd.concat(
+            [
+                st.session_state.accounting_queue,
+                accounting_rows
+            ],
+            ignore_index=True
+        )
 
-            st.session_state.accounting_queue = clean_dataframe_as_text(
+        st.session_state.accounting_queue = (
+            clean_dataframe_as_text(
                 st.session_state.accounting_queue
             )
+        )
 
-            st.success(
-                f"Копирани редове към Счетоводство: {len(accounting_rows)}"
-            )
+        st.success(
+            f"Копирани редове към Счетоводство: {len(accounting_rows)}"
+        )
 
-            st.rerun()
+        st.rerun()
         # ==================================================
     # SAVE LOGIC - ONLY WITH SAVE BUTTON
     # ==================================================
