@@ -643,7 +643,12 @@ def dataframe_hash(df):
     if df is None or df.empty:
         return "empty"
 
-    raw = df.to_csv(index=False).encode("utf-8", errors="ignore")
+    raw = df.to_csv(
+        index=False
+    ).encode(
+        "utf-8",
+        errors="ignore"
+    )
 
     return hashlib.md5(raw).hexdigest()
 
@@ -651,7 +656,11 @@ def dataframe_hash(df):
 def safe_numeric(series):
 
     return pd.to_numeric(
-        series.astype(str).str.replace(",", ".", regex=False),
+        series.astype(str).str.replace(
+            ",",
+            ".",
+            regex=False
+        ),
         errors="coerce"
     ).fillna(0)
 
