@@ -1477,7 +1477,7 @@ if st.session_state.page == "Разлики":
 
             if st.button("💾 SAVE", use_container_width=True):
 
-        st.session_state.undo_stack.append(
+    st.session_state.undo_stack.append(
             differences_df.copy()
         )
 
