@@ -2057,7 +2057,7 @@ elif st.session_state.page == "Админ":
 # SQLITE CHECK
 # ======================================
 
-    if st.button("🔍 Провери SQLite структура"):
+if st.button("🔍 Провери SQLite структура"):
 
     conn = get_connection()
 
