@@ -1259,7 +1259,7 @@ if st.session_state.page == "Разлики":
     # FILTERS
     # ==================================================
 
-    f1, f2, f3, f4 = st.columns([3, 3, 3, 1])
+        f1, f2, f3, f4 = st.columns([3, 3, 3, 1])
 
     with f1:
         diff_status_filter = st.selectbox(
@@ -1300,29 +1300,29 @@ if st.session_state.page == "Разлики":
             key="filter_central_status"
         )
 
-   with f4:
+    with f4:
 
-    st.write("")
-    st.write("")
+        st.write("")
+        st.write("")
 
-    if st.button("❌ Clear Filters"):
+        if st.button("❌ Clear Filters"):
 
-        st.session_state.pop(
-            "filter_diff_status",
-            None
-        )
+            st.session_state.pop(
+                "filter_diff_status",
+                None
+            )
 
-        st.session_state.pop(
-            "filter_vendor_no",
-            None
-        )
+            st.session_state.pop(
+                "filter_vendor_no",
+                None
+            )
 
-        st.session_state.pop(
-            "filter_central_status",
-            None
-        )
+            st.session_state.pop(
+                "filter_central_status",
+                None
+            )
 
-        st.rerun()
+            st.rerun()
 
     if diff_status_filter != "Всички":
         view_df = view_df[
@@ -1335,6 +1335,10 @@ if st.session_state.page == "Разлики":
         ]
 
     if central_status_filter != "Всички":
+        view_df = view_df[
+            view_df["СТАТУС - Попълва се от централата!"]
+            == central_status_filter
+        ]
         view_df = view_df[
             view_df["СТАТУС - Попълва се от централата!"]
             == central_status_filter
