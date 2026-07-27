@@ -1253,7 +1253,96 @@ if st.session_state.page == "Разлики":
         placeholder="Доставчик, вътрешен номер, активен номер, номер прием..."
     )
 
-    view_df = differences_df.copy()
+        view_df = differences_df.copy()
+
+    # ==================================================
+    # FILTERS
+    # ==================================================
+
+    f1, f2, f3, f4 = st.columns(4)
+
+    with f1:
+        diff_status_filter = st.selectbox(
+            "➕➖ Diff Status",
+            ["Всички"] + sorted(
+                view_df["Diff Status"]
+                .fillna("")
+                .astype(str)
+                .unique()
+                .tolist()
+            ),
+            key="filter_diff_status"
+        )
+
+    with f2:
+        vendor_filter = st.selectbox(
+            "🏢 Vendor No",
+            ["Всички"] + sorted(
+                view_df["Vendor No"]
+                .fillna("")
+                .astype(str)
+                .unique()
+                .tolist()
+            ),
+            key="filter_vendor_no"
+        )
+
+    with f3:
+        central_status_filter = st.selectbox(
+            "📌 Статус",
+            ["Всички"] + sorted(
+                view_df["СТАТУС - Попълва се от централата!"]
+                .fillna("")
+                .astype(str)
+                .unique()
+                .tolist()
+            ),
+            key="filter_central_status"
+        )
+
+    with f4:
+        st.write("")
+        st.write("")
+
+        if st.button("❌ Clear Filters"):
+
+            st.session_state.filter_diff_status = "Всички"
+            st.session_state.filter_vendor_no = "Всички"
+            st.session_state.filter_central_status = "Всички"
+
+            st.rerun()
+
+    if diff_status_filter != "Всички":
+        view_df = view_df[
+            view_df["Diff Status"] == diff_status_filter
+        ]
+
+    if vendor_filter != "Всички":
+        view_df = view_df[
+            view_df["Vendor No"] == vendor_filter
+        ]
+
+    if central_status_filter != "Всички":
+        view_df = view_df[
+            view_df["СТАТУС - Попълва се от централата!"]
+            == central_status_filter
+        ]
+
+    edited_df = st.data_editor(
+        view_df,
+        use_container_width=True,
+        hide_index=True,
+        num_rows="dynamic",
+        column_config={
+            "СТАТУС - Попълва се от централата!":
+            st.column_config.SelectboxColumn(
+                "СТАТУС - Попълва се от централата!",
+                options=STATUS_OPTIONS,
+                required=False,
+            )
+        },
+        key="differences_editor"
+    )
 
     edited_df = st.data_editor(
         view_df,
