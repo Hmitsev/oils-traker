@@ -1986,64 +1986,7 @@ with c2:
         )
 
         st.rerun()
-    # ==================================================
-    # INSERT ROW BELOW
-    # ==================================================
-
-st.divider()
-
-st.subheader("➕ Добавяне на празен ред")
-
-row_count = max(
-    1,
-    len(st.session_state.differences_df)
-)
-
-insert_after_row = st.number_input(
-    "Добави след ред №",
-    min_value=1,
-    max_value=row_count,
-    value=row_count,
-    step=1,
-    key="insert_after_row_input"
-)
-
-if st.button("➕ Вмъкни празен ред"):
-
-    empty_row = pd.DataFrame(
-        [{col: "" for col in DIFFERENCES_COLUMNS}]
-    )
-
-    top_part = st.session_state.differences_df.iloc[
-        :insert_after_row
-    ]
-
-    bottom_part = st.session_state.differences_df.iloc[
-        insert_after_row:
-    ]
-
-    st.session_state.undo_stack.append(
-        st.session_state.differences_df.copy()
-    )
-
-    st.session_state.differences_df = pd.concat(
-        [
-            top_part,
-            empty_row,
-            bottom_part
-        ],
-        ignore_index=True
-    )
-
-    save_differences_database(
-        st.session_state.differences_df
-    )
-
-    st.success(
-        f"Добавен е нов празен ред след ред {insert_after_row}"
-    )
-
-    st.rerun()
+        
 # ======================================================
 # PAGE: NEW CLAIMS
 # ======================================================
