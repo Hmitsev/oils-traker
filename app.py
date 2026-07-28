@@ -160,6 +160,8 @@ st.markdown(
 
 .title-box {{
 
+    width: 100%;
+
     border: 4px solid #111;
 
     height: 86px;
@@ -169,9 +171,9 @@ st.markdown(
     justify-content: center;
 
     font-weight: 900;
-    font-size: 30px;
+    font-size: 34px;
 
-    letter-spacing: 1px;
+    letter-spacing: 2px;
 
     color: #6b0000;
 
@@ -188,6 +190,7 @@ st.markdown(
     box-shadow:
         inset 0 1px 0 rgba(255,255,255,0.8),
         inset 0 -1px 0 rgba(0,0,0,0.12);
+}}
 
     text-shadow:
         0 1px 1px rgba(255,255,255,0.3);
@@ -1474,19 +1477,10 @@ except Exception as e:
 
 st.markdown('<div class="portal-header">', unsafe_allow_html=True)
 
-h1, h2, h3 = st.columns([1.2, 5.2, 1.2])
+h1 = st.container()
 
 with h1:
-    st.markdown(
-        """
-        <div class="logo-box">
-            INTER<br>CARS
-        </div>
-        """,
-        unsafe_allow_html=True
-    )
 
-with h2:
     st.markdown(
         """
         <div class="title-box">
@@ -1495,18 +1489,6 @@ with h2:
         """,
         unsafe_allow_html=True
     )
-
-with h3:
-    st.markdown(
-        """
-        <div class="logo-box">
-            B01<br>SUPPLIERS
-        </div>
-        """,
-        unsafe_allow_html=True
-    )
-
-st.markdown("</div>", unsafe_allow_html=True)
 
 
 # ======================================================
