@@ -86,31 +86,68 @@ STATUS_OPTIONS = [
 
 
 # ======================================================
-# CSS
+# CSS + BACKGROUND
 # ======================================================
 
+def get_base64_image(file_path):
+
+    with open(file_path, "rb") as image_file:
+        encoded = base64.b64encode(
+            image_file.read()
+        ).decode()
+
+    return encoded
+
+
+bg_image = get_base64_image("background.png")
+
 st.markdown(
-    """
+    f"""
 <style>
-.block-container {
+
+/* ===========================
+   BACKGROUND
+   =========================== */
+
+.stApp {{
+    background-image: url("data:image/png;base64,{bg_image}");
+    background-size: cover;
+    background-position: center;
+    background-repeat: no-repeat;
+    background-attachment: fixed;
+}}
+
+.stApp::before {{
+    content: "";
+    position: fixed;
+    inset: 0;
+    background: rgba(255,255,255,0.28);
+    pointer-events: none;
+    z-index: 0;
+}}
+
+.block-container {{
+    position: relative;
+    z-index: 1;
+
     padding-top: 0.8rem;
     padding-left: 1.8rem;
     padding-right: 1.8rem;
     max-width: 100%;
-}
+}}
 
-[data-testid="stHeader"] {
+[data-testid="stHeader"] {{
     background: rgba(255,255,255,0);
-}
+}}
 
-.portal-header {
+.portal-header {{
     width: 100%;
     border-bottom: 4px solid #111;
     padding-bottom: 18px;
     margin-bottom: 18px;
-}
+}}
 
-.logo-box {
+.logo-box {{
     border: 3px solid #111;
     height: 86px;
     display: flex;
@@ -118,10 +155,10 @@ st.markdown(
     justify-content: center;
     font-weight: 800;
     font-size: 18px;
-    background: #fff;
-}
+    background: rgba(255,255,255,0.92);
+}}
 
-.title-box {
+.title-box {{
     border: 4px solid #111;
     height: 86px;
     display: flex;
@@ -130,62 +167,61 @@ st.markdown(
     font-weight: 900;
     font-size: 26px;
     letter-spacing: 1px;
-    background: #fff;
-}
+    background: rgba(255,255,255,0.92);
+}}
 
-.menu-wrapper {
+.menu-wrapper {{
     border: 4px solid #111;
     padding: 18px;
     margin-bottom: 22px;
-    background: #fff;
-}
+    background: rgba(255,255,255,0.92);
+}}
 
-.stButton > button {
+.stButton > button {{
     width: 100%;
     min-height: 60px;
     border: 3px solid #111;
     border-radius: 0px;
-    background: #ffffff;
+    background: rgba(255,255,255,0.94);
     color: #111111;
     font-weight: 900;
     font-size: 16px;
-}
+}}
 
-.stButton > button:hover {
+.stButton > button:hover {{
     border: 3px solid #ff4b4b;
     color: #ff4b4b;
     background: #fff7f7;
-}
+}}
 
-.info-box {
+.info-box {{
     border-left: 6px solid #111;
-    background: #f8fafc;
+    background: rgba(255,255,255,0.88);
     padding: 14px 18px;
     margin-bottom: 16px;
-}
+}}
 
-.section-title {
+.section-title {{
     font-size: 26px;
     font-weight: 900;
     margin-top: 10px;
     margin-bottom: 10px;
-}
+}}
 
-.small-muted {
-    color: #6b7280;
+.small-muted {{
+    color: #444;
     font-size: 13px;
-}
+}}
 
-hr {
+hr {{
     margin-top: 12px;
     margin-bottom: 16px;
-}
+}}
+
 </style>
 """,
     unsafe_allow_html=True
 )
-
-
 # ======================================================
 # HELPERS
 # ======================================================
