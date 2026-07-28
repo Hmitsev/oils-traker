@@ -1916,12 +1916,17 @@ with c2:
             save_differences_database(
                 st.session_state.differences_df
             )
+                    st.success(
+            f"Добавен е нов празен ред след ред {insert_after_row}"
+        )
 
-            st.success(
-                f"Добавени редове: {len(new_df)}"
-            )
+        st.rerun()
 
-            st.rerun()
+
+# ======================================================
+# PAGE: NEW CLAIMS
+# ======================================================
+
 
     # ==================================================
     # INSERT ROW BELOW
