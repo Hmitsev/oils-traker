@@ -426,47 +426,110 @@ def save_differences_database(df):
 
     df = df.loc[:, ~df.columns.duplicated()].copy()
 
+    conn = get_connection()
+    cursor = conn.cursor()
+
+    columns_sql = ", ".join(
+        [f'"{col}" TEXT' for col in DIFFERENCES_COLUMNS]
+    )
+
+    cursor.execute(
+        f"""
+        CREATE TABLE IF NOT EXISTS differences (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            {columns_sql}
+        )
+        """
+    )
+
+    conn.commit()
+
+    table_info = pd.read_sql(
+        "PRAGMA table_info(differences)",
+        conn
+    )
+
+    existing_columns = table_info["name"].tolist()
+
+    if "id" not in existing_columns:
+
+        conn.close()
+
+        migrate_sqlite_add_id()
+
+        conn = get_connection()
+        cursor = conn.cursor()
+
+        table_info = pd.read_sql(
+            "PRAGMA table_info(differences)",
+            conn
+        )
+
+        existing_columns = table_info["name"].tolist()
+
+    for col in DIFFERENCES_COLUMNS:
+
+        if col not in existing_columns:
+
+            cursor.execute(
+                f'ALTER TABLE differences ADD COLUMN "{col}" TEXT'
+            )
+
+    conn.commit()
+
     for col in DIFFERENCES_COLUMNS:
         if col not in df.columns:
             df[col] = ""
 
     has_id = "id" in df.columns
 
-    conn = get_connection()
-    cursor = conn.cursor()
-
     if df.empty:
+
         cursor.execute("DELETE FROM differences")
+
         conn.commit()
         conn.close()
-        return
 
-    updated_count = 0
-    inserted_count = 0
+        return
 
     for _, row in df.iterrows():
 
         clean_row = {}
 
         for col in DIFFERENCES_COLUMNS:
-            clean_row[col] = clean_text(row.get(col, ""))
+            clean_row[col] = clean_text(
+                row.get(
+                    col,
+                    ""
+                )
+            )
 
         row_id = ""
 
         if has_id:
-            row_id = clean_text(row.get("id", ""))
+            row_id = clean_text(
+                row.get(
+                    "id",
+                    ""
+                )
+            )
 
         if row_id not in ["", "None", "nan"]:
 
             try:
-                row_id_int = int(float(row_id))
+                row_id_int = int(
+                    float(row_id)
+                )
             except Exception:
                 row_id_int = None
 
             if row_id_int is not None:
 
                 set_sql = ", ".join(
-                    [f'"{col}" = ?' for col in DIFFERENCES_COLUMNS]
+                    [
+                        f'"{col}" = ?'
+                        for col in DIFFERENCES_COLUMNS
+                    ]
                 )
 
                 values = [
@@ -486,11 +549,13 @@ def save_differences_database(df):
                 )
 
                 if cursor.rowcount > 0:
-                    updated_count += 1
                     continue
 
-        columns_sql = ", ".join(
-            [f'"{col}"' for col in DIFFERENCES_COLUMNS]
+        columns_insert_sql = ", ".join(
+            [
+                f'"{col}"'
+                for col in DIFFERENCES_COLUMNS
+            ]
         )
 
         placeholders = ", ".join(
@@ -505,7 +570,7 @@ def save_differences_database(df):
         cursor.execute(
             f"""
             INSERT INTO differences (
-                {columns_sql}
+                {columns_insert_sql}
             )
             VALUES (
                 {placeholders}
@@ -514,9 +579,8 @@ def save_differences_database(df):
             values
         )
 
-        inserted_count += 1
-
     conn.commit()
+
     conn.close()
 
 
