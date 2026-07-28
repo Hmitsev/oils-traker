@@ -158,7 +158,8 @@ st.markdown(
     background: rgba(255,255,255,0.92);
 }}
 
-.title-box {
+.title-box {{
+
     border: 4px solid #111;
 
     height: 86px;
@@ -172,17 +173,17 @@ st.markdown(
 
     letter-spacing: 1px;
 
-    color: #7f1d1d;
+    color: #6b0000;
 
     background: linear-gradient(
         180deg,
-        rgba(255,255,255,0.65) 0%,
-        rgba(220,220,220,0.55) 50%,
-        rgba(180,180,180,0.45) 100%
+        rgba(255,255,255,0.75) 0%,
+        rgba(220,220,220,0.65) 50%,
+        rgba(180,180,180,0.55) 100%
     );
 
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
 
     box-shadow:
         inset 0 1px 0 rgba(255,255,255,0.8),
@@ -190,7 +191,7 @@ st.markdown(
 
     text-shadow:
         0 1px 1px rgba(255,255,255,0.3);
-}
+}}
 .menu-wrapper {{
     border: 4px solid #111;
     padding: 18px;
