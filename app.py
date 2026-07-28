@@ -158,18 +158,39 @@ st.markdown(
     background: rgba(255,255,255,0.92);
 }}
 
-.title-box {{
+.title-box {
     border: 4px solid #111;
+
     height: 86px;
+
     display: flex;
     align-items: center;
     justify-content: center;
-    font-weight: 900;
-    font-size: 26px;
-    letter-spacing: 1px;
-    background: rgba(255,255,255,0.92);
-}}
 
+    font-weight: 900;
+    font-size: 30px;
+
+    letter-spacing: 1px;
+
+    color: #7f1d1d;
+
+    background: linear-gradient(
+        180deg,
+        rgba(255,255,255,0.65) 0%,
+        rgba(220,220,220,0.55) 50%,
+        rgba(180,180,180,0.45) 100%
+    );
+
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+
+    box-shadow:
+        inset 0 1px 0 rgba(255,255,255,0.8),
+        inset 0 -1px 0 rgba(0,0,0,0.12);
+
+    text-shadow:
+        0 1px 1px rgba(255,255,255,0.3);
+}
 .menu-wrapper {{
     border: 4px solid #111;
     padding: 18px;
