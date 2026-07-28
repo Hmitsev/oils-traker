@@ -121,7 +121,7 @@ st.markdown(
     content: "";
     position: fixed;
     inset: 0;
-    background: rgba(255,255,255,0.20);
+    background: rgba(255,255,255,0.10);
     pointer-events: none;
     z-index: 0;
 }}
