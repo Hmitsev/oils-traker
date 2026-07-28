@@ -1861,10 +1861,9 @@ with c2:
         st.session_state.differences_df = load_differences_database()
         st.rerun()
 
- # ==================================================
-# PASTE ROWS FROM EXCEL
-# ==================================================
-
+    # ==================================================
+    # PASTE ROWS FROM EXCEL
+    # ==================================================
 st.divider()
 
 st.subheader("📋 Добавяне на редове от Excel")
