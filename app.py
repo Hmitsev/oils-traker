@@ -1861,39 +1861,108 @@ with c2:
         st.session_state.differences_df = load_differences_database()
         st.rerun()
 
-    # ==================================================
+        # ==================================================
     # PASTE ROWS FROM EXCEL
     # ==================================================
-st.divider()
 
-st.subheader("📋 Добавяне на редове от Excel")
+    st.divider()
 
-paste_text = st.text_area(
-    "Постави редове директно от Excel",
-    height=150,
-    key="excel_paste_area"
-)
+    st.subheader("📋 Добавяне на редове от Excel")
 
-if st.button("➕ Добави редове от Excel"):
+    paste_text = st.text_area(
+        "Постави редове директно от Excel",
+        height=150,
+        key="excel_paste_area"
+    )
 
-    if paste_text.strip():
+    if st.button("➕ Добави редове от Excel"):
 
-        rows = []
+        if paste_text.strip():
 
-        for line in paste_text.strip().split("\n"):
+            rows = []
 
-            values = line.split("\t")
+            for line in paste_text.strip().split("\n"):
 
-            row = {col: "" for col in DIFFERENCES_COLUMNS}
+                values = line.split("\t")
 
-            for i, value in enumerate(values):
+                row = {
+                    col: ""
+                    for col in DIFFERENCES_COLUMNS
+                }
 
-                if i < len(DIFFERENCES_COLUMNS):
-                    row[DIFFERENCES_COLUMNS[i]] = value.strip()
+                for i, value in enumerate(values):
 
-            rows.append(row)
+                    if i < len(DIFFERENCES_COLUMNS):
+                        row[
+                            DIFFERENCES_COLUMNS[i]
+                        ] = value.strip()
 
-        new_df = pd.DataFrame(rows)
+                rows.append(row)
+
+            new_df = pd.DataFrame(rows)
+
+            st.session_state.undo_stack.append(
+                st.session_state.differences_df.copy()
+            )
+
+            st.session_state.differences_df = pd.concat(
+                [
+                    st.session_state.differences_df,
+                    new_df
+                ],
+                ignore_index=True
+            )
+
+            save_differences_database(
+                st.session_state.differences_df
+            )
+
+            st.success(
+                f"Добавени редове: {len(new_df)}"
+            )
+
+            st.rerun()
+
+    # ==================================================
+    # INSERT ROW BELOW
+    # ==================================================
+
+    st.divider()
+
+    st.subheader("➕ Добавяне на празен ред")
+
+    row_count = max(
+        1,
+        len(st.session_state.differences_df)
+    )
+
+    insert_after_row = st.number_input(
+        "Добави след ред №",
+        min_value=1,
+        max_value=row_count,
+        value=row_count,
+        step=1,
+        key="insert_after_row_input"
+    )
+
+    if st.button("➕ Вмъкни празен ред"):
+
+        empty_row = pd.DataFrame(
+            [
+                {
+                    col: ""
+                    for col in DIFFERENCES_COLUMNS
+                }
+            ]
+        )
+
+        top_part = st.session_state.differences_df.iloc[
+            :insert_after_row
+        ]
+
+        bottom_part = st.session_state.differences_df.iloc[
+            insert_after_row:
+        ]
 
         st.session_state.undo_stack.append(
             st.session_state.differences_df.copy()
@@ -1901,8 +1970,9 @@ if st.button("➕ Добави редове от Excel"):
 
         st.session_state.differences_df = pd.concat(
             [
-                st.session_state.differences_df,
-                new_df
+                top_part,
+                empty_row,
+                bottom_part
             ],
             ignore_index=True
         )
@@ -1912,11 +1982,10 @@ if st.button("➕ Добави редове от Excel"):
         )
 
         st.success(
-            f"Добавени редове: {len(new_df)}"
+            f"Добавен е нов празен ред след ред {insert_after_row}"
         )
 
         st.rerun()
-
     # ==================================================
     # INSERT ROW BELOW
     # ==================================================
