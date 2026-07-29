@@ -29,6 +29,10 @@ st.set_page_config(
 MASTER_DB_FILE = "master_database.csv"
 DIFFERENCES_DB_FILE = "differences_database.csv"
 DB_FILE = "differences.db"
+BACKUP_FOLDER = "backups"
+
+if not os.path.exists(BACKUP_FOLDER):
+    os.makedirs(BACKUP_FOLDER)
 
 MASTER_REQUIRED_COLUMNS = [
     "Доставчик",
@@ -667,6 +671,29 @@ def load_differences_database_csv():
         return df[DIFFERENCES_COLUMNS]
 
     return pd.DataFrame(columns=DIFFERENCES_COLUMNS)
+    def create_backup():
+    try:
+        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+
+        current_df = load_differences_database()
+
+        backup_file = os.path.join(
+            BACKUP_FOLDER,
+            f"differences_backup_{timestamp}.xlsx"
+        )
+
+        with pd.ExcelWriter(
+            backup_file,
+            engine="openpyxl"
+        ) as writer:
+            current_df.to_excel(
+                writer,
+                index=False,
+                sheet_name="Differences"
+            )
+
+    except Exception as e:
+        print(f"Backup error: {e}")
 
 
 def load_differences_database():
