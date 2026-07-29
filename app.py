@@ -1729,6 +1729,7 @@ if st.session_state.page == "Разлики":
         columns=["✅ Избор"],
         errors="ignore"
     ).copy()
+    st.write("DEBUG COLUMNS:", edited_data_df.columns.tolist())
 
 # ==================================================
 # COPY SELECTED ROWS TO ACCOUNTING
