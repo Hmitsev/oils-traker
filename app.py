@@ -96,9 +96,6 @@ def get_base64_image(file_path):
             image_file.read()
         ).decode()
 
-    return encoded
-
-
 bg_image = get_base64_image("background.png")
 
 st.markdown(
