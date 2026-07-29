@@ -1673,6 +1673,11 @@ if st.session_state.page == "Разлики":
     # MAIN DATA EDITOR WITH ROW SELECT
     # ==================================================
 
+    st.write(
+    "VIEW_DF COLUMNS:",
+    view_df.columns.tolist()
+)
+
     display_df = view_df.copy()
 
     display_df_for_editor = display_df.copy()
