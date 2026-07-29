@@ -650,10 +650,12 @@ def load_differences_database_csv():
     if os.path.exists(DIFFERENCES_DB_FILE):
 
         df = pd.read_csv(
-            DIFFERENCES_DB_FILE,
-            dtype=str,
-            keep_default_na=False
-        )
+    DIFFERENCES_DB_FILE,
+    dtype=str,
+    keep_default_na=False,
+    encoding="utf-8-sig"
+)
+
 
         df = clean_dataframe_as_text(df)
 
