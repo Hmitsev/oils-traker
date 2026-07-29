@@ -29,10 +29,6 @@ st.set_page_config(
 MASTER_DB_FILE = "master_database.csv"
 DIFFERENCES_DB_FILE = "differences_database.csv"
 DB_FILE = "differences.db"
-BACKUP_FOLDER = "backups"
-
-if not os.path.exists(BACKUP_FOLDER):
-    os.makedirs(BACKUP_FOLDER)
 
 MASTER_REQUIRED_COLUMNS = [
     "Доставчик",
@@ -94,10 +90,12 @@ STATUS_OPTIONS = [
 # ======================================================
 
 def get_base64_image(file_path):
+
     with open(file_path, "rb") as image_file:
         encoded = base64.b64encode(
             image_file.read()
         ).decode()
+
     return encoded
 
 
@@ -112,13 +110,7 @@ st.markdown(
    =========================== */
 
 .stApp {{
-    background:
-        linear-gradient(
-            rgba(0,0,0,0.45),
-            rgba(0,0,0,0.45)
-        ),
-        url("data:image/png;base64,{bg_image}");
-
+    background-image: url("data:image/png;base64,{bg_image}");
     background-size: cover;
     background-position: center;
     background-repeat: no-repeat;
@@ -167,8 +159,11 @@ st.markdown(
 }}
 
 .title-box {{
+
     width: 100%;
+
     border: 4px solid #111;
+
     height: 86px;
 
     display: flex;
@@ -177,14 +172,15 @@ st.markdown(
 
     font-weight: 900;
     font-size: 34px;
+
     letter-spacing: 2px;
 
     color: #6b0000;
 
     background: linear-gradient(
         180deg,
-        rgba(255,255,255,0.90) 0%,
-        rgba(220,220,220,0.90) 50%,
+        rgba(255,255,255,0.75) 0%,
+        rgba(220,220,220,0.65) 50%,
         rgba(180,180,180,0.55) 100%
     );
 
@@ -198,7 +194,6 @@ st.markdown(
     text-shadow:
         0 1px 1px rgba(255,255,255,0.3);
 }}
-
 .menu-wrapper {{
     border: 4px solid #111;
     padding: 18px;
@@ -671,31 +666,9 @@ def load_differences_database_csv():
         return df[DIFFERENCES_COLUMNS]
 
     return pd.DataFrame(columns=DIFFERENCES_COLUMNS)
-    def create_backup():
-    try:
-        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
 
-        current_df = load_differences_database()
 
-        backup_file = os.path.join(
-            BACKUP_FOLDER,
-            f"differences_backup_{timestamp}.xlsx"
-        )
-
-        with pd.ExcelWriter(
-            backup_file,
-            engine="openpyxl"
-        ) as writer:
-            current_df.to_excel(
-                writer,
-                index=False,
-                sheet_name="Differences"
-            )
-
-        print(f"BACKUP CREATED: {backup_file}")
-
-    except Exception as e:
-        print(f"Backup error: {e}")
+def load_differences_database():
 
     try:
 
@@ -1805,8 +1778,6 @@ if st.session_state.page == "Разлики":
         )
 
     if save_clicked:
-        create_backup()
-        
         save_df = edited_data_df.copy()
         save_df = save_df.loc[:, ~save_df.columns.duplicated()].copy()
 
@@ -2240,51 +2211,10 @@ elif st.session_state.page == "Админ":
 
     files_df = pd.DataFrame({"Файл": os.listdir(".")})
     st.dataframe(
-    files_df,
-    use_container_width=True,
-    hide_index=True
-)
-
-# ======================================
-# BACKUPS
-# ======================================
-
-st.subheader("💾 Backups")
-st.write("Backup folder exists:", os.path.exists(BACKUP_FOLDER))
-
-if os.path.exists(BACKUP_FOLDER):
-    st.write("Files:", os.listdir(BACKUP_FOLDER))
-
-if os.path.exists(BACKUP_FOLDER):
-
-    backup_files = sorted(
-        os.listdir(BACKUP_FOLDER),
-        reverse=True
+        files_df,
+        use_container_width=True,
+        hide_index=True
     )
-
-    if backup_files:
-
-        for file in backup_files:
-
-            full_path = os.path.join(
-                BACKUP_FOLDER,
-                file
-            )
-
-            with open(full_path, "rb") as f:
-
-                st.download_button(
-                    label=f"📥 {file}",
-                    data=f.read(),
-                    file_name=file,
-                    key=f"backup_{file}"
-                )
-
-    else:
-        st.info("Няма налични backup файлове.")
-
-else:
-    st.warning("Папката backups не съществува.")
 
     # ======================================
     # SQLITE CHECK
