@@ -672,7 +672,7 @@ def load_differences_database_csv():
 
     return pd.DataFrame(columns=DIFFERENCES_COLUMNS)
     def create_backup():
-    try:
+        try:
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
 
         current_df = load_differences_database()
