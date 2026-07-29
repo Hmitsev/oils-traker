@@ -538,7 +538,7 @@ def save_differences_database(df):
 
     conn.commit()
 
-        for col in DIFFERENCES_COLUMNS:
+    for col in DIFFERENCES_COLUMNS:
         if col not in df.columns:
             df[col] = ""
     
