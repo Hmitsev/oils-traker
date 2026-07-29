@@ -1525,11 +1525,6 @@ st.markdown("</div>", unsafe_allow_html=True)
 # ======================================================
 
 differences_df = st.session_state.differences_df.copy()
-st.write(
-    "GLOBAL DF:",
-    differences_df.columns.tolist()
-)
-
 
 # ======================================================
 # PAGE: DIFFERENCES
