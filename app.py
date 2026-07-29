@@ -1861,67 +1861,67 @@ with c2:
         st.session_state.differences_df = load_differences_database()
         st.rerun()
 
-    # ==================================================
-    # PASTE ROWS FROM EXCEL
-    # ==================================================
+# ==================================================
+# PASTE ROWS FROM EXCEL
+# ==================================================
 
-    st.divider()
+st.divider()
 
-    st.subheader("📋 Добавяне на редове от Excel")
+st.subheader("📋 Добавяне на редове от Excel")
 
-    paste_text = st.text_area(
-        "Постави редове директно от Excel",
-        height=150,
-        key="excel_paste_area"
-    )
+paste_text = st.text_area(
+    "Постави редове директно от Excel",
+    height=150,
+    key="excel_paste_area"
+)
 
-    if st.button("➕ Добави редове от Excel"):
+if st.button("➕ Добави редове от Excel"):
 
-        if paste_text.strip():
+    if paste_text.strip():
 
-            rows = []
+        rows = []
 
-            for line in paste_text.strip().split("\n"):
+        for line in paste_text.strip().split("\n"):
 
-                values = line.split("\t")
+            values = line.split("\t")
 
-                row = {
-                    col: ""
-                    for col in DIFFERENCES_COLUMNS
-                }
+            row = {
+                col: ""
+                for col in DIFFERENCES_COLUMNS
+            }
 
-                for i, value in enumerate(values):
+            for i, value in enumerate(values):
 
-                    if i < len(DIFFERENCES_COLUMNS):
-                        row[
-                            DIFFERENCES_COLUMNS[i]
-                        ] = value.strip()
+                if i < len(DIFFERENCES_COLUMNS):
+                    row[
+                        DIFFERENCES_COLUMNS[i]
+                    ] = value.strip()
 
-                rows.append(row)
+            rows.append(row)
 
-            new_df = pd.DataFrame(rows)
+        new_df = pd.DataFrame(rows)
 
-            st.session_state.undo_stack.append(
-                st.session_state.differences_df.copy()
-            )
+        st.session_state.undo_stack.append(
+            st.session_state.differences_df.copy()
+        )
 
-            st.session_state.differences_df = pd.concat(
-                [
-                    st.session_state.differences_df,
-                    new_df
-                ],
-                ignore_index=True
-            )
+        st.session_state.differences_df = pd.concat(
+            [
+                st.session_state.differences_df,
+                new_df
+            ],
+            ignore_index=True
+        )
 
-            save_differences_database(
-                st.session_state.differences_df
-            )
+        save_differences_database(
+            st.session_state.differences_df
+        )
 
-            st.success(
-                f"Добавени редове: {len(new_df)}"
-            )
+        st.success(
+            f"Добавени редове: {len(new_df)}"
+        )
 
-            st.rerun()
+        st.rerun()
 
     # ==================================================
     # INSERT ROW BELOW
