@@ -110,12 +110,23 @@ st.markdown(
    =========================== */
 
 .stApp {{
-    background-image: url("data:image/png;base64,{bg_image}");
+    background:
+        linear-gradient(
+            rgba(0,0,0,0.45),
+            rgba(0,0,0,0.45)
+        ),
+        url("data:image/png;base64,{bg_image}");
+
     background-size: cover;
     background-position: center;
     background-repeat: no-repeat;
     background-attachment: fixed;
 }}
+
+</style>
+""",
+    unsafe_allow_html=True
+)
 
 .stApp::before {{
     content: "";
@@ -179,8 +190,8 @@ st.markdown(
 
     background: linear-gradient(
         180deg,
-        rgba(255,255,255,0.100) 0%,
-        rgba(220,220,220,0.20) 50%,
+        rgba(255,255,255,0.90) 0%,
+        rgba(220,220,220,0.90) 50%,
         rgba(180,180,180,0.55) 100%
     );
 
