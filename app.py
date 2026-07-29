@@ -1970,25 +1970,6 @@ elif st.session_state.page == "New Claims":
 
     st.markdown('<div class="section-title">➕ New Claims / Upload нови разлики</div>', unsafe_allow_html=True)
 
-    st.markdown(
-        """
-        <div class="info-box">
-        Тук качваш Excel файл със структура като файла <b>разлики.xlsx</b>.
-        Приложението взима автоматично:
-        <br><br>
-        <b>C</b> = Доставчик<br>
-        <b>D</b> = Vendor No / Доставчик №<br>
-        <b>E</b> = Номер прием<br>
-        <b>F</b> = Вътрешен номер<br>
-        <b>G</b> = Активен номер<br>
-        <b>I</b> = Quantity, което засега влиза в <b>Difference</b>
-        <br><br>
-        След това търси по <b>Вътрешен номер</b> или <b>Активен номер</b> в Master Database
-        и попълва автоматично <b>Ref. Number SUPPLIER</b> и <b>Price</b>.
-        </div>
-        """,
-        unsafe_allow_html=True
-    )
 
     uploaded_claims_file = st.file_uploader(
         "Качи Excel файл с нови разлики",
