@@ -190,7 +190,6 @@ st.markdown(
     box-shadow:
         inset 0 1px 0 rgba(255,255,255,0.8),
         inset 0 -1px 0 rgba(0,0,0,0.12);
-}}
 
     text-shadow:
         0 1px 1px rgba(255,255,255,0.3);
@@ -1556,15 +1555,9 @@ if st.session_state.page == "Разлики":
         st.session_state["filter_vendor_no"] = "Всички"
         st.session_state["filter_central_status"] = "Всички"
 
-        # ==================================================
+    # ==================================================
     # FILTERS / SAVE BUTTONS
     # ==================================================
-
-    def clear_difference_filters():
-        st.session_state["main_search"] = ""
-        st.session_state["filter_diff_status"] = "Всички"
-        st.session_state["filter_vendor_no"] = "Всички"
-        st.session_state["filter_central_status"] = "Всички"
 
     f1, f2, f3, f4, f5 = st.columns([3, 3, 3, 1, 1])
 
@@ -1610,7 +1603,6 @@ if st.session_state.page == "Разлики":
     with f4:
         st.write("")
         st.write("")
-
         st.button(
             "❌",
             key="clear_filters_btn",
@@ -1621,7 +1613,6 @@ if st.session_state.page == "Разлики":
     with f5:
         st.write("")
         st.write("")
-
         save_clicked = st.button(
             "💾 SAVE",
             key="save_all_changes_btn",
@@ -1651,12 +1642,10 @@ if st.session_state.page == "Разлики":
 
     if central_status_filter != "Всички":
         view_df = view_df[
-            view_df["СТАТУС - Попълва се от централата!"]
-            == central_status_filter
+            view_df["СТАТУС - Попълва се от централата!"] == central_status_filter
         ]
 
     if search.strip():
-
         search_value = search.strip().lower()
 
         mask = view_df.apply(
@@ -1674,12 +1663,10 @@ if st.session_state.page == "Разлики":
     # ==================================================
 
     display_df = view_df.copy()
-
     display_df_for_editor = display_df.copy()
 
     if "id" in display_df_for_editor.columns:
         editor_ids = display_df_for_editor["id"].copy()
-
         display_df_for_editor = display_df_for_editor.drop(
             columns=["id"]
         )
@@ -1699,13 +1686,11 @@ if st.session_state.page == "Разлики":
         hide_index=True,
         num_rows="dynamic",
         column_config={
-            "✅ Избор":
-            st.column_config.CheckboxColumn(
+            "✅ Избор": st.column_config.CheckboxColumn(
                 "✅ Избор",
                 required=False
             ),
-            "СТАТУС - Попълва се от централата!":
-            st.column_config.SelectboxColumn(
+            "СТАТУС - Попълва се от централата!": st.column_config.SelectboxColumn(
                 "СТАТУС - Попълва се от централата!",
                 options=STATUS_OPTIONS,
                 required=False,
@@ -1733,17 +1718,14 @@ if st.session_state.page == "Разлики":
     # ==================================================
     # COPY SELECTED ROWS TO ACCOUNTING
     # ==================================================
-    
+
     if st.button("📋 Копирай избраните към Счетоводство"):
-    
+
         if selected_for_accounting.empty:
-    
             st.warning(
                 "Няма маркирани редове за копиране към Счетоводство."
             )
-    
         else:
-    
             accounting_cols = [
                 "Вътрешен номер",
                 "Активен номер",
@@ -1752,19 +1734,19 @@ if st.session_state.page == "Разлики":
                 "Дата на обработка на докумнет",
                 "Допълнителен коментар"
             ]
-    
+
             accounting_rows = selected_for_accounting.copy()
-    
+
             for col in accounting_cols:
                 if col not in accounting_rows.columns:
                     accounting_rows[col] = ""
-    
+
             accounting_rows = accounting_rows[
                 accounting_cols
             ].copy()
-    
+
             accounting_rows["Тип операция"] = "Прием"
-    
+
             st.session_state.accounting_queue = pd.concat(
                 [
                     st.session_state.accounting_queue,
@@ -1772,163 +1754,156 @@ if st.session_state.page == "Разлики":
                 ],
                 ignore_index=True
             )
-    
-            st.session_state.accounting_queue = (
-                clean_dataframe_as_text(
-                    st.session_state.accounting_queue
-                )
+
+            st.session_state.accounting_queue = clean_dataframe_as_text(
+                st.session_state.accounting_queue
             )
-    
+
             st.success(
                 f"Копирани редове към Счетоводство: {len(accounting_rows)}"
             )
-    
+
             st.rerun()
+
     # ==================================================
     # SAVE LOGIC - ONLY WITH SAVE BUTTON
     # ==================================================
-    
+
     if filters_active:
-    
         st.warning(
             "Работиш във филтриран изглед. Промените НЕ се записват автоматично. Натисни 💾 SAVE, за да запишеш само видимите редактирани редове по ID."
         )
-    
     else:
-    
         st.info(
             "Няма активен филтър. Промените НЕ се записват автоматично. Натисни 💾 SAVE, за да запишеш."
         )
-    
+
     if save_clicked:
-    
         save_df = edited_data_df.copy()
-    
         save_df = save_df.loc[:, ~save_df.columns.duplicated()].copy()
-    
+
         st.session_state.undo_stack.append(
             st.session_state.differences_df.copy()
         )
-    
         st.session_state.redo_stack = []
-    
+
         save_differences_database(save_df)
-    
         st.session_state.differences_df = load_differences_database()
-    
+
         if filters_active:
-    
             st.success(
                 f"Записани са видимите редове от филтрирания изглед: {len(save_df)}"
             )
-    
         else:
-    
             st.success(
                 f"Записани са редове: {len(save_df)}"
             )
-    
+
         st.rerun()
-# ==================================================
-# EXPORT / RELOAD
-# ==================================================
 
-c1, c2, c3 = st.columns([1, 1, 5])
+    # ==================================================
+    # EXPORT / RELOAD
+    # ==================================================
 
-with c1:
-    excel_buffer = io.BytesIO()
+    c1, c2, c3 = st.columns([1, 1, 5])
 
-with pd.ExcelWriter(
-    excel_buffer,
-    engine="openpyxl"
-) as writer:
+    with c1:
+        excel_buffer = io.BytesIO()
 
-    st.session_state.differences_df.to_excel(
-        writer,
-        index=False,
-        sheet_name="Differences"
+        export_df = st.session_state.differences_df.copy()
+        if "id" in export_df.columns:
+            export_df = export_df.drop(
+                columns=["id"]
+            )
+
+        with pd.ExcelWriter(
+            excel_buffer,
+            engine="openpyxl"
+        ) as writer:
+            export_df.to_excel(
+                writer,
+                index=False,
+                sheet_name="Differences"
+            )
+
+        st.download_button(
+            "📥 Export Excel",
+            data=excel_buffer.getvalue(),
+            file_name="Differences.xlsx",
+            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            key="differences_excel_export"
+        )
+
+    with c2:
+        if st.button("🔄 Презареди"):
+            st.session_state.differences_df = load_differences_database()
+            st.rerun()
+
+    # ==================================================
+    # PASTE ROWS FROM EXCEL
+    # ==================================================
+
+    st.divider()
+    st.subheader("📋 Добавяне на редове от Excel")
+
+    paste_text = st.text_area(
+        "Постави редове директно от Excel",
+        height=150,
+        key="excel_paste_area"
     )
 
-st.download_button(
-    "📥 Export Excel",
-    data=excel_buffer.getvalue(),
-    file_name="Differences.xlsx",
-    mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-)
+    if st.button("➕ Добави редове от Excel"):
 
-with c2:
-    if st.button("🔄 Презареди"):
-        st.session_state.differences_df = load_differences_database()
-        st.rerun()
+        if paste_text.strip():
+            rows = []
 
-# ==================================================
-# PASTE ROWS FROM EXCEL
-# ==================================================
+            for line in paste_text.strip().split("\n"):
+                values = line.split("\t")
 
-st.divider()
+                row = {
+                    col: ""
+                    for col in DIFFERENCES_COLUMNS
+                }
 
-st.subheader("📋 Добавяне на редове от Excel")
+                for i, value in enumerate(values):
+                    if i < len(DIFFERENCES_COLUMNS):
+                        row[
+                            DIFFERENCES_COLUMNS[i]
+                        ] = value.strip()
 
-paste_text = st.text_area(
-    "Постави редове директно от Excel",
-    height=150,
-    key="excel_paste_area"
-)
+                rows.append(row)
 
-if st.button("➕ Добави редове от Excel"):
+            new_df = pd.DataFrame(rows)
 
-    if paste_text.strip():
+            st.session_state.undo_stack.append(
+                st.session_state.differences_df.copy()
+            )
 
-        rows = []
+            st.session_state.differences_df = pd.concat(
+                [
+                    st.session_state.differences_df,
+                    new_df
+                ],
+                ignore_index=True
+            )
 
-        for line in paste_text.strip().split("\n"):
+            save_differences_database(
+                st.session_state.differences_df
+            )
 
-            values = line.split("\t")
+            st.session_state.differences_df = load_differences_database()
 
-            row = {
-                col: ""
-                for col in DIFFERENCES_COLUMNS
-            }
+            st.success(
+                f"Добавени редове: {len(new_df)}"
+            )
 
-            for i, value in enumerate(values):
-
-                if i < len(DIFFERENCES_COLUMNS):
-                    row[
-                        DIFFERENCES_COLUMNS[i]
-                    ] = value.strip()
-
-            rows.append(row)
-
-        new_df = pd.DataFrame(rows)
-
-        st.session_state.undo_stack.append(
-            st.session_state.differences_df.copy()
-        )
-
-        st.session_state.differences_df = pd.concat(
-            [
-                st.session_state.differences_df,
-                new_df
-            ],
-            ignore_index=True
-        )
-
-        save_differences_database(
-            st.session_state.differences_df
-        )
-
-        st.success(
-            f"Добавени редове: {len(new_df)}"
-        )
-
-        st.rerun()
+            st.rerun()
 
     # ==================================================
     # INSERT ROW BELOW
     # ==================================================
 
     st.divider()
-
     st.subheader("➕ Добавяне на празен ред")
 
     row_count = max(
@@ -1946,7 +1921,6 @@ if st.button("➕ Добави редове от Excel"):
     )
 
     if st.button("➕ Вмъкни празен ред"):
-
         empty_row = pd.DataFrame(
             [
                 {
@@ -1981,11 +1955,14 @@ if st.button("➕ Добави редове от Excel"):
             st.session_state.differences_df
         )
 
+        st.session_state.differences_df = load_differences_database()
+
         st.success(
             f"Добавен е нов празен ред след ред {insert_after_row}"
         )
 
         st.rerun()
+
 # ======================================================
 # PAGE: NEW CLAIMS
 # ======================================================
@@ -2272,24 +2249,19 @@ elif st.session_state.page == "Админ":
     # ======================================
     # SQLITE CHECK
     # ======================================
+
     if st.button("🔍 Провери SQLite структура"):
 
-    try:
-
-        conn = get_connection()
-
-        info = pd.read_sql(
-            "PRAGMA table_info(differences)",
-            conn
-        )
-
-        st.dataframe(info)
-
-        conn.close()
-
-    except Exception as e:
-
-        st.error(str(e))
+        try:
+            conn = get_connection()
+            info = pd.read_sql(
+                "PRAGMA table_info(differences)",
+                conn
+            )
+            conn.close()
+            st.dataframe(info)
+        except Exception as e:
+            st.error(str(e))
 
     # ======================================
     # SQLITE ID MIGRATION
@@ -2317,11 +2289,9 @@ elif st.session_state.page == "Админ":
     if st.button("➕ Добави към Master Database"):
 
         if manual.empty:
-
             st.warning("Няма въведени редове.")
 
         else:
-
             current_master = load_master_database()
 
             updated_master = pd.concat(
@@ -2362,7 +2332,6 @@ elif st.session_state.page == "Админ":
             )
 
             save_master_database(updated_master)
-
             st.session_state.master_df = updated_master
 
             st.success(
@@ -2378,36 +2347,26 @@ elif st.session_state.page == "Админ":
         c1, c2 = st.columns(2)
 
         with c1:
-
             if st.button("🧹 Изчисти основния списък Разлики"):
-
                 empty = pd.DataFrame(columns=DIFFERENCES_COLUMNS)
-
                 save_differences_database(empty)
-
                 st.session_state.differences_df = load_differences_database()
-
                 st.success("Основният списък е изчистен.")
-
                 st.rerun()
 
         with c2:
-
             if st.button("🧹 Изтрий Master Database и пресъздай"):
-
                 if os.path.exists(MASTER_DB_FILE):
                     os.remove(MASTER_DB_FILE)
 
                 new_master, source_log = build_master_database_from_excels()
-
                 save_master_database(new_master)
-
                 st.session_state.master_df = new_master
 
                 st.success("Master Database е пресъздадена.")
-
                 if source_log:
                     st.caption("Източници: " + " | ".join(source_log))
+
 # ======================================================
 # FOOTER
 # ======================================================
