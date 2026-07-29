@@ -90,11 +90,12 @@ STATUS_OPTIONS = [
 # ======================================================
 
 def get_base64_image(file_path):
-
     with open(file_path, "rb") as image_file:
         encoded = base64.b64encode(
             image_file.read()
         ).decode()
+    return encoded
+
 
 bg_image = get_base64_image("background.png")
 
@@ -119,11 +120,6 @@ st.markdown(
     background-repeat: no-repeat;
     background-attachment: fixed;
 }}
-
-</style>
-""",
-    unsafe_allow_html=True
-)
 
 .stApp::before {{
     content: "";
@@ -167,11 +163,8 @@ st.markdown(
 }}
 
 .title-box {{
-
     width: 100%;
-
     border: 4px solid #111;
-
     height: 86px;
 
     display: flex;
@@ -180,7 +173,6 @@ st.markdown(
 
     font-weight: 900;
     font-size: 34px;
-
     letter-spacing: 2px;
 
     color: #6b0000;
@@ -202,6 +194,7 @@ st.markdown(
     text-shadow:
         0 1px 1px rgba(255,255,255,0.3);
 }}
+
 .menu-wrapper {{
     border: 4px solid #111;
     padding: 18px;
