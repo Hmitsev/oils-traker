@@ -1673,11 +1673,6 @@ if st.session_state.page == "Разлики":
     # MAIN DATA EDITOR WITH ROW SELECT
     # ==================================================
 
-    st.write(
-    "VIEW_DF COLUMNS:",
-    view_df.columns.tolist()
-)
-
     display_df = view_df.copy()
 
     display_df_for_editor = display_df.copy()
@@ -1734,62 +1729,61 @@ if st.session_state.page == "Разлики":
         columns=["✅ Избор"],
         errors="ignore"
     ).copy()
-    st.write("DEBUG COLUMNS:", edited_data_df.columns.tolist())
 
-# ==================================================
-# COPY SELECTED ROWS TO ACCOUNTING
-# ==================================================
-
-if st.button("📋 Копирай избраните към Счетоводство"):
-
-    if selected_for_accounting.empty:
-
-        st.warning(
-            "Няма маркирани редове за копиране към Счетоводство."
-        )
-
-    else:
-
-        accounting_cols = [
-            "Вътрешен номер",
-            "Активен номер",
-            "Difference",
-            "№ документа за разлики",
-            "Дата на обработка на докумнет",
-            "Допълнителен коментар"
-        ]
-
-        accounting_rows = selected_for_accounting.copy()
-
-        for col in accounting_cols:
-            if col not in accounting_rows.columns:
-                accounting_rows[col] = ""
-
-        accounting_rows = accounting_rows[
-            accounting_cols
-        ].copy()
-
-        accounting_rows["Тип операция"] = "Прием"
-
-        st.session_state.accounting_queue = pd.concat(
-            [
-                st.session_state.accounting_queue,
-                accounting_rows
-            ],
-            ignore_index=True
-        )
-
-        st.session_state.accounting_queue = (
-            clean_dataframe_as_text(
-                st.session_state.accounting_queue
+    # ==================================================
+    # COPY SELECTED ROWS TO ACCOUNTING
+    # ==================================================
+    
+    if st.button("📋 Копирай избраните към Счетоводство"):
+    
+        if selected_for_accounting.empty:
+    
+            st.warning(
+                "Няма маркирани редове за копиране към Счетоводство."
             )
-        )
-
-        st.success(
-            f"Копирани редове към Счетоводство: {len(accounting_rows)}"
-        )
-
-        st.rerun()
+    
+        else:
+    
+            accounting_cols = [
+                "Вътрешен номер",
+                "Активен номер",
+                "Difference",
+                "№ документа за разлики",
+                "Дата на обработка на докумнет",
+                "Допълнителен коментар"
+            ]
+    
+            accounting_rows = selected_for_accounting.copy()
+    
+            for col in accounting_cols:
+                if col not in accounting_rows.columns:
+                    accounting_rows[col] = ""
+    
+            accounting_rows = accounting_rows[
+                accounting_cols
+            ].copy()
+    
+            accounting_rows["Тип операция"] = "Прием"
+    
+            st.session_state.accounting_queue = pd.concat(
+                [
+                    st.session_state.accounting_queue,
+                    accounting_rows
+                ],
+                ignore_index=True
+            )
+    
+            st.session_state.accounting_queue = (
+                clean_dataframe_as_text(
+                    st.session_state.accounting_queue
+                )
+            )
+    
+            st.success(
+                f"Копирани редове към Счетоводство: {len(accounting_rows)}"
+            )
+    
+            st.rerun()
     # ==================================================
     # SAVE LOGIC - ONLY WITH SAVE BUTTON
     # ==================================================
