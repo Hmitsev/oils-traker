@@ -695,9 +695,7 @@ def load_differences_database_csv():
         print(f"BACKUP CREATED: {backup_file}")
 
     except Exception as e:
-        st.error(f"Backup error: {e}")
         print(f"Backup error: {e}")
-def load_differences_database():
 
     try:
 
