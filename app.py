@@ -672,28 +672,31 @@ def load_differences_database_csv():
 
     return pd.DataFrame(columns=DIFFERENCES_COLUMNS)
     def create_backup():
-        try:
-            timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    
-            current_df = load_differences_database()
-    
-            backup_file = os.path.join(
-                BACKUP_FOLDER,
-                f"differences_backup_{timestamp}.xlsx"
+    try:
+        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+
+        current_df = load_differences_database()
+
+        backup_file = os.path.join(
+            BACKUP_FOLDER,
+            f"differences_backup_{timestamp}.xlsx"
+        )
+
+        with pd.ExcelWriter(
+            backup_file,
+            engine="openpyxl"
+        ) as writer:
+            current_df.to_excel(
+                writer,
+                index=False,
+                sheet_name="Differences"
             )
-    
-            with pd.ExcelWriter(
-                backup_file,
-                engine="openpyxl"
-            ) as writer:
-                current_df.to_excel(
-                    writer,
-                    index=False,
-                    sheet_name="Differences"
-                )
-    
-        except Exception as e:
-            print(f"Backup error: {e}")
+
+        print(f"BACKUP CREATED: {backup_file}")
+
+    except Exception as e:
+        st.error(f"Backup error: {e}")
+        print(f"Backup error: {e}")
 def load_differences_database():
 
     try:
@@ -2249,6 +2252,10 @@ elif st.session_state.page == "Админ":
 # ======================================
 
 st.subheader("💾 Backups")
+st.write("Backup folder exists:", os.path.exists(BACKUP_FOLDER))
+
+if os.path.exists(BACKUP_FOLDER):
+    st.write("Files:", os.listdir(BACKUP_FOLDER))
 
 if os.path.exists(BACKUP_FOLDER):
 
