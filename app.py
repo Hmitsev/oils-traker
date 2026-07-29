@@ -2093,16 +2093,6 @@ elif st.session_state.page == "Счетоводство":
         unsafe_allow_html=True
     )
 
-    st.markdown(
-        """
-        <div class="info-box">
-        Тук се показват редовете, копирани от основната таблица Разлики.
-        Можеш да избереш тип операция и да копираш резултата към счетоводство.
-        </div>
-        """,
-        unsafe_allow_html=True
-    )
-
     accounting_columns = [
         "Вътрешен номер",
         "Активен номер",
