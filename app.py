@@ -2209,6 +2209,32 @@ elif st.session_state.page == "Админ":
 
     st.subheader("Файлове в проекта")
 
+    st.subheader("💾 Backup на Разлики")
+
+backup_excel = io.BytesIO()
+
+export_df = load_differences_database()
+
+if "id" in export_df.columns:
+    export_df = export_df.drop(columns=["id"])
+
+with pd.ExcelWriter(
+    backup_excel,
+    engine="openpyxl"
+) as writer:
+    export_df.to_excel(
+        writer,
+        index=False,
+        sheet_name="Differences"
+    )
+
+st.download_button(
+    "📥 Свали пълен Backup",
+    data=backup_excel.getvalue(),
+    file_name=f"Differences_Backup_{datetime.now().strftime('%Y%m%d')}.xlsx",
+    mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+)
+
     files_df = pd.DataFrame({"Файл": os.listdir(".")})
     st.dataframe(
         files_df,
