@@ -2275,16 +2275,22 @@ elif st.session_state.page == "Админ":
 
     if st.button("🔍 Провери SQLite структура"):
 
+    try:
+
         conn = get_connection()
 
-        df = pd.read_sql(
-            "SELECT * FROM differences LIMIT 5",
+        info = pd.read_sql(
+            "PRAGMA table_info(differences)",
             conn
         )
 
+        st.dataframe(info)
+
         conn.close()
 
-        st.write(df.columns.tolist())
+    except Exception as e:
+
+        st.error(str(e))
 
     # ======================================
     # SQLITE ID MIGRATION
