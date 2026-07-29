@@ -1806,6 +1806,8 @@ if st.session_state.page == "Разлики":
         )
 
     if save_clicked:
+        create_backup()
+        
         save_df = edited_data_df.copy()
         save_df = save_df.loc[:, ~save_df.columns.duplicated()].copy()
 
