@@ -539,19 +539,38 @@ def save_differences_database(df):
     conn.commit()
 
     for col in DIFFERENCES_COLUMNS:
-        if col not in df.columns:
-            df[col] = ""
+    if col not in df.columns:
+        df[col] = ""
 
-    has_id = "id" in df.columns
+# Премахни напълно празните редове
 
-    if df.empty:
+key_columns = [
+    "Вътрешен номер",
+    "Активен номер",
+    "Vendor No",
+    "Номер прием",
+    "Invoice No"
+]
 
-        cursor.execute("DELETE FROM differences")
+df = df[
+    df[key_columns]
+    .fillna("")
+    .astype(str)
+    .apply(lambda x: x.str.strip())
+    .ne("")
+    .any(axis=1)
+].copy()
 
-        conn.commit()
-        conn.close()
+has_id = "id" in df.columns
 
-        return
+if df.empty:
+
+    cursor.execute("DELETE FROM differences")
+
+    conn.commit()
+    conn.close()
+
+    return
 
     for _, row in df.iterrows():
 
