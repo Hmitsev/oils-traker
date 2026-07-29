@@ -101,32 +101,30 @@ def get_base64_image(file_path):
 
 bg_image = get_base64_image("background.png")
 
-    st.markdown(
-        f"""
-    <style>
-    
-    /* ===========================
-       BACKGROUND
-       =========================== */
-    
-    .stApp {{
-        background:
-            linear-gradient(
-                rgba(0,0,0,0.45),
-                rgba(0,0,0,0.45)
-            ),
-            url("data:image/png;base64,{bg_image}");
-    
-        background-size: cover;
-        background-position: center;
-        background-repeat: no-repeat;
-        background-attachment: fixed;
-    }}
+st.markdown(
+    f"""
+<style>
+
+/* ===========================
+   BACKGROUND
+   =========================== */
+
+.stApp {{
+    background:
+        linear-gradient(
+            rgba(0,0,0,0.45),
+            rgba(0,0,0,0.45)
+        ),
+        url("data:image/png;base64,{bg_image}");
+
+    background-size: cover;
+    background-position: center;
+    background-repeat: no-repeat;
+    background-attachment: fixed;
+}}
 
 </style>
 """,
-    unsafe_allow_html=True
-)
     unsafe_allow_html=True
 )
 
