@@ -180,7 +180,7 @@ st.markdown(
     background: linear-gradient(
         180deg,
         rgba(255,255,255,0.100) 0%,
-        rgba(220,220,220,0.90) 50%,
+        rgba(220,220,220,0.20) 50%,
         rgba(180,180,180,0.55) 100%
     );
 
