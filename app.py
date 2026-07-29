@@ -2239,10 +2239,47 @@ elif st.session_state.page == "Админ":
 
     files_df = pd.DataFrame({"Файл": os.listdir(".")})
     st.dataframe(
-        files_df,
-        use_container_width=True,
-        hide_index=True
+    files_df,
+    use_container_width=True,
+    hide_index=True
+)
+
+# ======================================
+# BACKUPS
+# ======================================
+
+st.subheader("💾 Backups")
+
+if os.path.exists(BACKUP_FOLDER):
+
+    backup_files = sorted(
+        os.listdir(BACKUP_FOLDER),
+        reverse=True
     )
+
+    if backup_files:
+
+        for file in backup_files:
+
+            full_path = os.path.join(
+                BACKUP_FOLDER,
+                file
+            )
+
+            with open(full_path, "rb") as f:
+
+                st.download_button(
+                    label=f"📥 {file}",
+                    data=f.read(),
+                    file_name=file,
+                    key=f"backup_{file}"
+                )
+
+    else:
+        st.info("Няма налични backup файлове.")
+
+else:
+    st.warning("Папката backups не съществува.")
 
     # ======================================
     # SQLITE CHECK
