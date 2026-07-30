@@ -1792,7 +1792,7 @@ if st.session_state.page == "Разлики":
             key="save_all_changes_btn",
             use_container_width=True
         )
-
+    st.write("SAVE CLICKED =", save_clicked)
     filters_active = (
         search.strip() != ""
         or diff_status_filter != "Всички"
