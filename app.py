@@ -1133,7 +1133,7 @@ def read_new_claims_upload(uploaded_file):
 
         return "0"
 
-        # ==================================================
+    # ==================================================
     # ОСНОВНА ТАБЛИЦА
     # ==================================================
 
@@ -1395,7 +1395,7 @@ def read_new_claims_upload(uploaded_file):
         qty_num + diff_num
     )
 
-        # ==================================================
+    # ==================================================
     # Стойност тотал от Нави = Price × ABS(Difference)
     # Ако Price е празно при добавен ред от Разлики, стойността става 0.
     # ==================================================
@@ -1536,7 +1536,6 @@ st.markdown('<div class="portal-header">', unsafe_allow_html=True)
 h1 = st.container()
 
 with h1:
-
     st.markdown(
         """
         <div class="title-box">
@@ -1546,6 +1545,8 @@ with h1:
         unsafe_allow_html=True
     )
 
+st.markdown('</div>', unsafe_allow_html=True)
+
 
 # ======================================================
 # TOP MENU
@@ -1553,7 +1554,7 @@ with h1:
 
 st.markdown('<div class="menu-wrapper">', unsafe_allow_html=True)
 
-m1, m3, m4, m5, m6 = st.columns([1,1,1,1,1])
+m1, m2, m3, m4, m5 = st.columns([1, 1, 1, 1, 1])
 with m1:
     if st.button("📋 Разлики"):
         st.session_state.page = "Разлики"
