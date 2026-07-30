@@ -367,6 +367,9 @@ def load_price_lookup():
 
     price_lookup = {}
 
+    if not os.path.exists("price.csv"):
+        return price_lookup
+
     try:
 
         with open(
@@ -387,26 +390,24 @@ def load_price_lookup():
             line = line.replace('""', '"')
             line = line.replace('"', '')
 
-            parts = line.split(",")
+            first_comma = line.find(",")
 
-            if len(parts) < 3:
+            if first_comma == -1:
                 continue
 
-            item_no = normalize_key(parts[0])
-
-            price = (
-                parts[1].strip()
-                + ","
-                + parts[2].strip()
+            item_no = normalize_key(
+                line[:first_comma]
             )
 
-            price_lookup[item_no] = price
+            price = line[first_comma + 1 :].strip()
+
+            if item_no:
+                price_lookup[item_no] = price
 
     except Exception as e:
 
-        st.write(
-            "PRICE LOAD ERROR:",
-            str(e)
+        st.error(
+            f"PRICE ERROR: {e}"
         )
 
     return price_lookup
@@ -438,6 +439,61 @@ def load_price_lookup():
     return price_lookup
 
 
+# ======================================================
+# PRICE LOOKUP
+# ======================================================
+
+@st.cache_data
+def load_price_lookup():
+
+    price_lookup = {}
+
+    if not os.path.exists("price.csv"):
+        return price_lookup
+
+    try:
+
+        with open(
+            "price.csv",
+            "r",
+            encoding="utf-8-sig"
+        ) as f:
+
+            lines = f.readlines()
+
+        for line in lines[1:]:
+
+            line = line.strip()
+
+            if not line:
+                continue
+
+            line = line.replace('""', '"')
+            line = line.replace('"', '')
+
+            first_comma = line.find(",")
+
+            if first_comma == -1:
+                continue
+
+            item_no = normalize_key(
+                line[:first_comma]
+            )
+
+            price = line[first_comma + 1 :].strip()
+
+            if item_no:
+                price_lookup[item_no] = price
+
+    except Exception as e:
+
+        st.error(
+            f"PRICE ERROR: {e}"
+        )
+
+    return price_lookup
+
+
 def get_excel_files():
 
     files = []
@@ -451,51 +507,6 @@ def get_excel_files():
             files.append(file)
 
     return files
-
-
-# ======================================================
-# PRICE LOOKUP
-# ======================================================
-
-@st.cache_data
-def load_price_lookup():
-
-    try:
-
-        df = pd.read_csv(
-            "price.csv",
-            dtype=str,
-            keep_default_na=False,
-            encoding="utf-8-sig",
-            quotechar='"'
-        )
-
-        st.write("PRICE COLUMNS:", df.columns.tolist())
-
-        price_lookup = {}
-
-        for _, row in df.iterrows():
-
-            item_no = normalize_key(
-                str(row["Item No_"])
-            )
-
-            price = clean_text(
-                row["Current Purchase Price"]
-            )
-
-            price_lookup[item_no] = price
-
-        return price_lookup
-
-    except Exception as e:
-
-        st.error(f"PRICE ERROR: {e}")
-
-        return {}
-
-
-def get_excel_files():
 
     files = []
 
@@ -1158,17 +1169,6 @@ def read_new_claims_upload(uploaded_file):
     cross_ref_lookup = load_cross_reference_lookup()
 
     price_lookup = load_price_lookup()
-    
-    st.write("PRICE COUNT:", len(price_lookup))
-
-    st.write(
-    "FIRST PRICE KEYS:",
-    list(price_lookup.keys())[:10]
-    )
-    st.write("PRICE FILE EXISTS:", os.path.exists("price.csv"))
-
-    st.write("FILES:", os.listdir("."))
-    st.write("PRICE TEST:", price_lookup.get("208664"))
 
     # ==================================================
     # SHAREPOINT LOOKUP - НАЧИН НА ПОДАВАНЕ
@@ -1322,8 +1322,7 @@ def read_new_claims_upload(uploaded_file):
     result["Номер прием"] = sheet1["Receipt No"]
 
     result["Вътрешен номер"] = sheet1["Item No"]
-    st.write(
-    "ITEM TEST:",
+    
     result["Вътрешен номер"].head(5).tolist()
     )
 
