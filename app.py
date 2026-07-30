@@ -1527,6 +1527,7 @@ try:
     conn.close()
 except Exception as e:
     st.error(f"SQLite error: {e}")
+
 # ======================================================
 # HEADER
 # ======================================================
@@ -1547,7 +1548,6 @@ with h1:
 
 st.markdown('</div>', unsafe_allow_html=True)
 
-
 # ======================================================
 # TOP MENU
 # ======================================================
@@ -1555,23 +1555,24 @@ st.markdown('</div>', unsafe_allow_html=True)
 st.markdown('<div class="menu-wrapper">', unsafe_allow_html=True)
 
 m1, m2, m3, m4, m5 = st.columns([1, 1, 1, 1, 1])
+
 with m1:
     if st.button("📋 Разлики"):
         st.session_state.page = "Разлики"
 
-with m3:
+with m2:
     if st.button("➕ New Claims"):
         st.session_state.page = "New Claims"
 
-with m4:
+with m3:
     if st.button("💰 Счетоводство"):
         st.session_state.page = "Счетоводство"
 
-with m5:
+with m4:
     if st.button("⚙️ Админ"):
         st.session_state.page = "Админ"
 
-with m6:
+with m5:
     if st.button("📊 Статистика"):
         st.session_state.page = "📊 Статистика"
 
@@ -1592,7 +1593,6 @@ if st.session_state.page == "Разлики":
     # ==================================================
     # SEARCH
     # ==================================================
-
     search = st.text_input(
         "Търсене в основния списък",
         placeholder="Доставчик, вътрешен номер, активен номер, номер прием...",
