@@ -1792,7 +1792,6 @@ if st.session_state.page == "Разлики":
             key="save_all_changes_btn",
             use_container_width=True
         )
-    st.write("SAVE CLICKED =", save_clicked)
     filters_active = (
         search.strip() != ""
         or diff_status_filter != "Всички"
@@ -2104,11 +2103,9 @@ if st.session_state.page == "Разлики":
         )
 
         save_differences_database(save_df)
-        st.success("SAVE изпълнен")
 
         st.session_state.differences_df = load_differences_database()
-        st.write(
-            "ROWS AFTER LOAD:",
+       
             len(st.session_state.differences_df)
         )
 
