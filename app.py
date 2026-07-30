@@ -372,58 +372,46 @@ def load_price_lookup():
 
     try:
 
-        with pd.read_csv(
+        with open(
             "price.csv",
-            dtype=str,
-            keep_default_na=False,
+            "r",
             encoding="utf-8-sig"
-        ) as df:
+        ) as f:
 
-            pass
+            lines = f.readlines()
 
-    except Exception:
+        for line in lines[1:]:
 
-        try:
+            line = line.strip()
 
-            df = pd.read_csv(
-                "price.csv",
-                dtype=str,
-                keep_default_na=False,
-                encoding="utf-8-sig"
+            if not line:
+                continue
+
+            line = line.replace('"', '')
+
+            parts = line.split(",")
+
+            if len(parts) < 3:
+                continue
+
+            item_no = normalize_key(parts[0].strip())
+
+            price = (
+                parts[1].strip()
+                + ","
+                + parts[2].strip()
             )
 
-            df = normalize_columns(df)
+            price_lookup[item_no] = price
 
-            if (
-                "Item No_" in df.columns
-                and
-                "Current Purchase Price" in df.columns
-            ):
+    except Exception as e:
 
-                for _, row in df.iterrows():
+        st.write(
+            "PRICE LOAD ERROR:",
+            str(e)
+        )
 
-                    item_no = normalize_key(
-                        row.get("Item No_", "")
-                    )
-
-                    price = clean_text(
-                        row.get(
-                            "Current Purchase Price",
-                            ""
-                        )
-                    )
-
-                    if item_no != "":
-                        price_lookup[item_no] = price
-
-        except Exception as e:
-
-            st.write(
-                "PRICE LOAD ERROR:",
-                str(e)
-            )
-
-        return price_lookup
+    return price_lookup
 
     df = normalize_columns(df)
 
