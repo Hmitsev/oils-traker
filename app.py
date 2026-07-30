@@ -1865,6 +1865,10 @@ if st.button("📋 Копирай избраните към Счетоводст
         st.rerun()
 
 
+# ==================================================
+# COPY SELECTED ROWS TO SUPPLIER
+# ==================================================
+
 if st.button("📦 Копирай избраните към Доставчик"):
 
     if selected_for_accounting.empty:
@@ -1913,7 +1917,7 @@ if st.button("📦 Копирай избраните към Доставчик")
             supplier_export["Difference"],
             errors="coerce"
         ).fillna(0)
-        
+
         supplier_export["Type of Difference"] = diff_num.apply(
             lambda x:
             "short shipment"
