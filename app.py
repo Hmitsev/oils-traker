@@ -462,45 +462,39 @@ def get_excel_files():
 @st.cache_data
 def load_price_lookup():
 
-    price_lookup = {}
-
-    if not os.path.exists("price.csv"):
-        return price_lookup
-
     try:
 
-        with open(
+        df = pd.read_csv(
             "price.csv",
-            "r",
-            encoding="utf-8-sig"
-        ) as f:
+            dtype=str,
+            keep_default_na=False,
+            encoding="utf-8-sig",
+            quotechar='"'
+        )
 
-            for line in f:
+        st.write("PRICE COLUMNS:", df.columns.tolist())
 
-                line = line.strip()
+        price_lookup = {}
 
-                if not line:
-                    continue
+        for _, row in df.iterrows():
 
-                parts = line.split(",")
+            item_no = normalize_key(
+                str(row["Item No_"])
+            )
 
-                if len(parts) < 3:
-                    continue
+            price = clean_text(
+                row["Current Purchase Price"]
+            )
 
-                item_no = parts[0].strip()
+            price_lookup[item_no] = price
 
-                price = (
-                    parts[1].strip()
-                    + ","
-                    + parts[2].strip()
-                )
+        return price_lookup
 
-                price_lookup[item_no] = price
+    except Exception as e:
 
-    except Exception:
-        pass
+        st.error(f"PRICE ERROR: {e}")
 
-    return price_lookup
+        return {}
 
 
 def get_excel_files():
@@ -1167,6 +1161,10 @@ def read_new_claims_upload(uploaded_file):
     cross_ref_lookup = load_cross_reference_lookup()
 
     price_lookup = load_price_lookup()
+    st.write(
+    "PRICE TEST:",
+    price_lookup.get("208664")
+    )
     st.write("PRICE COUNT:", len(price_lookup))
 
     st.write(
