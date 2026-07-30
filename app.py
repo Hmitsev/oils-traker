@@ -1915,9 +1915,9 @@ if st.button("📦 Копирай избраните към Доставчик")
         supplier_export["Type of Difference"] = diff_num.apply(
             lambda x:
             "short shipment"
-            if x > 0
-            else "surplus"
             if x < 0
+            else "surplus"
+            if x > 0
             else ""
         )
 
