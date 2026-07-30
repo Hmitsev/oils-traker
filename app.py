@@ -1161,6 +1161,10 @@ def read_new_claims_upload(uploaded_file):
     cross_ref_lookup = load_cross_reference_lookup()
 
     price_lookup = load_price_lookup()
+    with open("price.csv", "r", encoding="utf-8-sig") as f:
+        st.text(f.readline())
+        st.text(f.readline())
+        st.text(f.readline())
     st.write(
     "PRICE TEST:",
     price_lookup.get("208664")
