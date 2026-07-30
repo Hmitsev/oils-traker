@@ -1324,7 +1324,6 @@ def read_new_claims_upload(uploaded_file):
     result["Вътрешен номер"] = sheet1["Item No"]
     
     result["Вътрешен номер"].head(5).tolist()
-    )
 
     result["Активен номер"] = sheet1["Active No"]
 
