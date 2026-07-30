@@ -1910,18 +1910,18 @@ if st.button("📦 Копирай избраните към Доставчик")
         )
 
         diff_num = pd.to_numeric(
-    supplier_export["Difference"],
-    errors="coerce"
-).fillna(0)
-
-supplier_export["Type of Difference"] = diff_num.apply(
-    lambda x:
-    "short shipment"
-    if x < 0
-    else "surplus"
-    if x > 0
-    else ""
-)
+            supplier_export["Difference"],
+            errors="coerce"
+        ).fillna(0)
+        
+        supplier_export["Type of Difference"] = diff_num.apply(
+            lambda x:
+            "short shipment"
+            if x < 0
+            else "surplus"
+            if x > 0
+            else ""
+        )
 
         supplier_export["remarks"] = ""
 
