@@ -1068,6 +1068,8 @@ def read_new_claims_upload(uploaded_file):
 
     cross_ref_lookup = load_cross_reference_lookup()
 
+    price_lookup = load_price_lookup()
+
     # ==================================================
     # SHAREPOINT LOOKUP - НАЧИН НА ПОДАВАНЕ
     # ==================================================
@@ -1252,6 +1254,28 @@ def read_new_claims_upload(uploaded_file):
     )
 
     result["Price"] = sheet1["Price per Invoice"]
+    # ==================================================
+    # PRICE FIX FOR QTY = 0
+    # ==================================================
+    
+    qty_numeric = pd.to_numeric(
+        sheet1["Quantity"],
+        errors="coerce"
+    ).fillna(0)
+    
+    for idx in result.index:
+    
+        if qty_numeric.iloc[idx] == 0:
+    
+            internal_no = str(
+                result.at[idx, "Вътрешен номер"]
+            ).strip()
+    
+            if internal_no in price_lookup:
+    
+                result.at[idx, "Price"] = (
+                    price_lookup[internal_no]
+                )
 
    # QTY идва от Sheet1 Quantity
     result["QTY"] = sheet1["Quantity"]
