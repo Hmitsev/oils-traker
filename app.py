@@ -2101,8 +2101,13 @@ if st.button("📦 Копирай избраните към Доставчик")
         )
 
         save_differences_database(save_df)
+        st.success("SAVE изпълнен")
 
         st.session_state.differences_df = load_differences_database()
+        st.write(
+            "ROWS AFTER LOAD:",
+            len(st.session_state.differences_df)
+        )
 
         if deleted_count > 0:
             st.success(
