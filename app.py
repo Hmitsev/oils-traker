@@ -1865,6 +1865,8 @@ if st.button("📋 Копирай избраните към Счетоводст
 
 if st.button("📦 Копирай избраните към Доставчик"):
     st.error("БУТОН НАТИСНАТ")
+    st.write(selected_for_accounting.shape)
+    st.write(selected_for_accounting.head())
 
     if selected_for_accounting.empty:
 
