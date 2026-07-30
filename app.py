@@ -1516,7 +1516,22 @@ if "accounting_queue" not in st.session_state:
             "Допълнителен коментар",
             "Тип операция"
         ]
-    )   
+    )
+if "supplier_queue" not in st.session_state:
+    st.session_state.supplier_queue = pd.DataFrame(
+        columns=[
+            "Supplier",
+            "Delivery",
+            "Invoice No.",
+            "Inv.date",
+            "Ref. Number SUPPLIER",
+            "QTY invoiced",
+            "QTY delivered",
+            "Difference",
+            "Type of Difference",
+            "remarks"
+        ]
+    )    
 
 # ======================================================
 # SQLITE INIT
@@ -1554,7 +1569,7 @@ st.markdown('</div>', unsafe_allow_html=True)
 
 st.markdown('<div class="menu-wrapper">', unsafe_allow_html=True)
 
-m1, m2, m3, m4, m5 = st.columns([1, 1, 1, 1, 1])
+m1, m2, m3, m4, m5, m6 = st.columns([1, 1, 1, 1, 1, 1])
 
 with m1:
     if st.button("📋 Разлики"):
@@ -1569,13 +1584,16 @@ with m3:
         st.session_state.page = "Счетоводство"
 
 with m4:
+    if st.button("📦 Към Доставчик"):
+        st.session_state.page = "Към Доставчик"
+
+with m5:
     if st.button("⚙️ Админ"):
         st.session_state.page = "Админ"
 
-with m5:
+with m6:
     if st.button("📊 Статистика"):
         st.session_state.page = "📊 Статистика"
-
 st.markdown("</div>", unsafe_allow_html=True)
 
 # ======================================================
@@ -1791,57 +1809,127 @@ if st.session_state.page == "Разлики":
         ~edited_data_df.columns.duplicated()
     ].copy()
 
+# ==================================================
+# COPY SELECTED ROWS TO ACCOUNTING
+# ==================================================
+
+if st.button("📋 Копирай избраните към Счетоводство"):
+
+    if selected_for_accounting.empty:
+
+        st.warning(
+            "Няма маркирани редове за копиране към Счетоводство."
+        )
+
+    else:
+
+        accounting_cols = [
+            "Вътрешен номер",
+            "Активен номер",
+            "Difference",
+            "№ документа за разлики",
+            "Дата на обработка на докумнет",
+            "Допълнителен коментар"
+        ]
+
+        accounting_rows = selected_for_accounting.copy()
+
+        for col in accounting_cols:
+            if col not in accounting_rows.columns:
+                accounting_rows[col] = ""
+
+        accounting_rows = accounting_rows[
+            accounting_cols
+        ].copy()
+
+        accounting_rows["Тип операция"] = "Прием"
+
+        st.session_state.accounting_queue = pd.concat(
+            [
+                st.session_state.accounting_queue,
+                accounting_rows
+            ],
+            ignore_index=True
+        )
+
+        st.session_state.accounting_queue = clean_dataframe_as_text(
+            st.session_state.accounting_queue
+        )
+
+        st.success(
+            f"Копирани редове към Счетоводство: {len(accounting_rows)}"
+        )
+
+        st.rerun()
+
+
+if st.button("📦 Копирай избраните към Доставчик"):
+
+    if selected_for_accounting.empty:
+
+        st.warning(
+            "Няма маркирани редове за копиране към Доставчик."
+        )
+
+    else:
+
+        supplier_export = pd.DataFrame()
+
+        supplier_export["Supplier"] = selected_for_accounting["Доставчик"]
+
+        supplier_export["Delivery"] = selected_for_accounting["Delivery No"]
+
+        supplier_export["Invoice No."] = selected_for_accounting["Invoice No"]
+
+        supplier_export["Inv.date"] = selected_for_accounting["Invoice Date"]
+
+        supplier_export["Ref. Number SUPPLIER"] = (
+            selected_for_accounting["Ref. Number SUPPLIER"]
+        )
+
+        supplier_export["QTY invoiced"] = (
+            selected_for_accounting["QTY"]
+        )
+
+        supplier_export["QTY delivered"] = (
+            selected_for_accounting["Received QTY"]
+        )
+
+        supplier_export["Difference"] = (
+            selected_for_accounting["Difference"]
+        )
+
+        diff_num = pd.to_numeric(
+            supplier_export["Difference"],
+            errors="coerce"
+        ).fillna(0)
+
+        supplier_export["Type of Difference"] = diff_num.apply(
+            lambda x:
+            "short shipment"
+            if x > 0
+            else "surplus"
+            if x < 0
+            else ""
+        )
+
+        supplier_export["remarks"] = ""
+
+        st.session_state.supplier_queue = pd.concat(
+            [
+                st.session_state.supplier_queue,
+                supplier_export
+            ],
+            ignore_index=True
+        )
+
+        st.success(
+            f"Копирани редове към Доставчик: {len(supplier_export)}"
+        )
+
+        st.rerun()
+
     # ==================================================
-    # COPY SELECTED ROWS TO ACCOUNTING
-    # ==================================================
-
-    if st.button("📋 Копирай избраните към Счетоводство"):
-
-        if selected_for_accounting.empty:
-            st.warning(
-                "Няма маркирани редове за копиране към Счетоводство."
-            )
-        else:
-            accounting_cols = [
-                "Вътрешен номер",
-                "Активен номер",
-                "Difference",
-                "№ документа за разлики",
-                "Дата на обработка на докумнет",
-                "Допълнителен коментар"
-            ]
-
-            accounting_rows = selected_for_accounting.copy()
-
-            for col in accounting_cols:
-                if col not in accounting_rows.columns:
-                    accounting_rows[col] = ""
-
-            accounting_rows = accounting_rows[
-                accounting_cols
-            ].copy()
-
-            accounting_rows["Тип операция"] = "Прием"
-
-            st.session_state.accounting_queue = pd.concat(
-                [
-                    st.session_state.accounting_queue,
-                    accounting_rows
-                ],
-                ignore_index=True
-            )
-
-            st.session_state.accounting_queue = clean_dataframe_as_text(
-                st.session_state.accounting_queue
-            )
-
-            st.success(
-                f"Копирани редове към Счетоводство: {len(accounting_rows)}"
-            )
-
-            st.rerun()
-
-        # ==================================================
     # SAVE LOGIC - ONLY WITH SAVE BUTTON
     # ==================================================
 
