@@ -367,9 +367,6 @@ def load_price_lookup():
 
     price_lookup = {}
 
-    if not os.path.exists("price.csv"):
-        return price_lookup
-
     try:
 
         with open(
@@ -387,6 +384,7 @@ def load_price_lookup():
             if not line:
                 continue
 
+            line = line.replace('""', '"')
             line = line.replace('"', '')
 
             parts = line.split(",")
@@ -394,7 +392,7 @@ def load_price_lookup():
             if len(parts) < 3:
                 continue
 
-            item_no = normalize_key(parts[0].strip())
+            item_no = normalize_key(parts[0])
 
             price = (
                 parts[1].strip()
@@ -1161,6 +1159,11 @@ def read_new_claims_upload(uploaded_file):
     cross_ref_lookup = load_cross_reference_lookup()
 
     price_lookup = load_price_lookup()
+
+    st.write(
+        "PRICE TEST:",
+        price_lookup.get("208664")
+    )
     with open("price.csv", "r", encoding="utf-8-sig") as f:
         st.text(f.readline())
         st.text(f.readline())
