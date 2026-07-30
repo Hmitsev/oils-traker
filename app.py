@@ -1233,8 +1233,6 @@ def read_new_claims_upload(uploaded_file):
 
     # ==================================================
     # Ref. Number SUPPLIER
-    # Първо търсим по Вътрешен номер в cross_ref CSV файловете.
-    # Ако няма намерен cross reference, оставяме Supplier Ref Num от Sheet1.
     # ==================================================
 
     fallback_supplier_ref = sheet1["Supplier Ref Num"].map(clean_text)
@@ -1253,7 +1251,7 @@ def read_new_claims_upload(uploaded_file):
         fallback_supplier_ref
     )
 
-        result["Price"] = sheet1["Price per Invoice"]
+    result["Price"] = sheet1["Price per Invoice"]
 
     # ==================================================
     # PRICE FIX FOR QTY = 0 FROM SHEET1
