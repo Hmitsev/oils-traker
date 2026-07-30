@@ -565,9 +565,6 @@ def save_differences_database(df):
     
     if df.empty:
     
-        cursor.execute("DELETE FROM differences")
-    
-        conn.commit()
         conn.close()
     
         return
