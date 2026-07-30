@@ -1069,6 +1069,7 @@ def read_new_claims_upload(uploaded_file):
     cross_ref_lookup = load_cross_reference_lookup()
 
     price_lookup = load_price_lookup()
+    st.write("PRICE TEST:", price_lookup.get("208664"))
 
     # ==================================================
     # SHAREPOINT LOOKUP - НАЧИН НА ПОДАВАНЕ
@@ -1222,6 +1223,10 @@ def read_new_claims_upload(uploaded_file):
     result["Номер прием"] = sheet1["Receipt No"]
 
     result["Вътрешен номер"] = sheet1["Item No"]
+    st.write(
+    "ITEM TEST:",
+    result["Вътрешен номер"].head(5).tolist()
+    )
 
     result["Активен номер"] = sheet1["Active No"]
 
