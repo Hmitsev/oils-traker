@@ -1864,9 +1864,6 @@ if st.button("📋 Копирай избраните към Счетоводст
 
 
 if st.button("📦 Копирай избраните към Доставчик"):
-    st.error("БУТОН НАТИСНАТ")
-    st.write(selected_for_accounting.shape)
-    st.write(selected_for_accounting.head())
 
     if selected_for_accounting.empty:
 
@@ -1878,13 +1875,21 @@ if st.button("📦 Копирай избраните към Доставчик")
 
         supplier_export = pd.DataFrame()
 
-        supplier_export["Supplier"] = selected_for_accounting["Доставчик"]
+        supplier_export["Supplier"] = (
+            selected_for_accounting["Доставчик"]
+        )
 
-        supplier_export["Delivery"] = selected_for_accounting["Delivery No"]
+        supplier_export["Delivery"] = (
+            selected_for_accounting["Delivery No"]
+        )
 
-        supplier_export["Invoice No."] = selected_for_accounting["Invoice No"]
+        supplier_export["Invoice No."] = (
+            selected_for_accounting["Invoice No"]
+        )
 
-        supplier_export["Inv.date"] = selected_for_accounting["Invoice Date"]
+        supplier_export["Inv.date"] = (
+            selected_for_accounting["Invoice Date"]
+        )
 
         supplier_export["Ref. Number SUPPLIER"] = (
             selected_for_accounting["Ref. Number SUPPLIER"]
@@ -1931,7 +1936,6 @@ if st.button("📦 Копирай избраните към Доставчик")
         )
 
         st.rerun()
-
     # ==================================================
     # SAVE LOGIC - ONLY WITH SAVE BUTTON
     # ==================================================
