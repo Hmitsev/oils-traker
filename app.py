@@ -1179,6 +1179,9 @@ def read_new_claims_upload(uploaded_file):
     cross_ref_lookup = load_cross_reference_lookup()
 
     price_lookup = load_price_lookup()
+    st.write("PRICE FILE EXISTS:", os.path.exists("price.csv"))
+
+    st.write("FILES:", os.listdir("."))
     st.write("PRICE TEST:", price_lookup.get("208664"))
 
     # ==================================================
