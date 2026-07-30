@@ -2106,8 +2106,6 @@ if st.session_state.page == "Разлики":
 
         st.session_state.differences_df = load_differences_database()
        
-            len(st.session_state.differences_df)
-        )
 
         if deleted_count > 0:
             st.success(
