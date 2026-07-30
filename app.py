@@ -336,6 +336,7 @@ def load_cross_reference_lookup():
         df = df[["Item No.", "Cross-Reference No."]].copy()
 
         df["Item No."] = df["Item No."].map(normalize_key)
+
         df["Cross-Reference No."] = (
             df["Cross-Reference No."].map(clean_text)
         )
@@ -355,6 +356,115 @@ def load_cross_reference_lookup():
         )
 
     return cross_lookup
+
+
+# ======================================================
+# PRICE LOOKUP
+# ======================================================
+
+@st.cache_data
+def load_price_lookup():
+
+    price_lookup = {}
+
+    if not os.path.exists("price.csv"):
+        return price_lookup
+
+    try:
+
+        with pd.read_csv(
+            "price.csv",
+            dtype=str,
+            keep_default_na=False,
+            encoding="utf-8-sig"
+        ) as df:
+
+            pass
+
+    except Exception:
+
+        try:
+
+            df = pd.read_csv(
+                "price.csv",
+                dtype=str,
+                keep_default_na=False,
+                encoding="utf-8-sig"
+            )
+
+            df = normalize_columns(df)
+
+            if (
+                "Item No_" in df.columns
+                and
+                "Current Purchase Price" in df.columns
+            ):
+
+                for _, row in df.iterrows():
+
+                    item_no = normalize_key(
+                        row.get("Item No_", "")
+                    )
+
+                    price = clean_text(
+                        row.get(
+                            "Current Purchase Price",
+                            ""
+                        )
+                    )
+
+                    if item_no != "":
+                        price_lookup[item_no] = price
+
+        except Exception as e:
+
+            st.write(
+                "PRICE LOAD ERROR:",
+                str(e)
+            )
+
+        return price_lookup
+
+    df = normalize_columns(df)
+
+    if (
+        "Item No_" in df.columns
+        and
+        "Current Purchase Price" in df.columns
+    ):
+
+        for _, row in df.iterrows():
+
+            item_no = normalize_key(
+                row.get("Item No_", "")
+            )
+
+            price = clean_text(
+                row.get(
+                    "Current Purchase Price",
+                    ""
+                )
+            )
+
+            if item_no != "":
+                price_lookup[item_no] = price
+
+    return price_lookup
+
+
+def get_excel_files():
+
+    files = []
+
+    for file in os.listdir("."):
+
+        if file.startswith("~$"):
+            continue
+
+        if file.lower().endswith(".xlsx"):
+            files.append(file)
+
+    return files
 
 
 # ======================================================
