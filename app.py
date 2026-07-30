@@ -372,53 +372,22 @@ def load_price_lookup():
 
     try:
 
-        with open(
+        df = pd.read_csv(
             "price.csv",
-            "r",
+            dtype=str,
+            keep_default_na=False,
             encoding="utf-8-sig"
-        ) as f:
-
-            lines = f.readlines()
-
-        for line in lines[1:]:
-
-            line = line.strip()
-
-            if not line:
-                continue
-
-            line = line.replace('""', '"')
-            line = line.replace('"', '')
-
-            first_comma = line.find(",")
-
-            if first_comma == -1:
-                continue
-
-            item_no = normalize_key(
-                line[:first_comma]
-            )
-
-            price = line[first_comma + 1 :].strip()
-
-            if item_no:
-                price_lookup[item_no] = price
-
-    except Exception as e:
-
-        st.error(
-            f"PRICE ERROR: {e}"
         )
 
-    return price_lookup
+        df = normalize_columns(df)
+        df = clean_dataframe_as_text(df)
 
-    df = normalize_columns(df)
-
-    if (
-        "Item No_" in df.columns
-        and
-        "Current Purchase Price" in df.columns
-    ):
+        if (
+            "Item No_" not in df.columns
+            or
+            "Current Purchase Price" not in df.columns
+        ):
+            return price_lookup
 
         for _, row in df.iterrows():
 
@@ -433,56 +402,7 @@ def load_price_lookup():
                 )
             )
 
-            if item_no != "":
-                price_lookup[item_no] = price
-
-    return price_lookup
-
-
-# ======================================================
-# PRICE LOOKUP
-# ======================================================
-
-@st.cache_data
-def load_price_lookup():
-
-    price_lookup = {}
-
-    if not os.path.exists("price.csv"):
-        return price_lookup
-
-    try:
-
-        with open(
-            "price.csv",
-            "r",
-            encoding="utf-8-sig"
-        ) as f:
-
-            lines = f.readlines()
-
-        for line in lines[1:]:
-
-            line = line.strip()
-
-            if not line:
-                continue
-
-            line = line.replace('""', '"')
-            line = line.replace('"', '')
-
-            first_comma = line.find(",")
-
-            if first_comma == -1:
-                continue
-
-            item_no = normalize_key(
-                line[:first_comma]
-            )
-
-            price = line[first_comma + 1 :].strip()
-
-            if item_no:
+            if item_no != "" and price != "":
                 price_lookup[item_no] = price
 
     except Exception as e:
@@ -508,33 +428,20 @@ def get_excel_files():
 
     return files
 
-    files = []
-
-    for file in os.listdir("."):
-
-        if file.startswith("~$"):
-            continue
-
-        if file.lower().endswith(".xlsx"):
-            files.append(file)
-
-    return files
-    files = []
-    for file in os.listdir("."):
-        if file.startswith("~$"):
-            continue
-        if file.lower().endswith(".xlsx"):
-            files.append(file)
-    return files
-
 
 def find_sheet_with_columns(excel_file, required_columns):
+
     try:
-        xls = pd.ExcelFile(excel_file, engine="openpyxl")
+        xls = pd.ExcelFile(
+            excel_file,
+            engine="openpyxl"
+        )
+
     except Exception:
         return None, None
 
     for sheet in xls.sheet_names:
+
         try:
             df = pd.read_excel(
                 excel_file,
@@ -552,9 +459,7 @@ def find_sheet_with_columns(excel_file, required_columns):
             continue
 
     return None, None
-
-
-def build_master_database_from_excels():
+    def build_master_database_from_excels():
     all_master_rows = []
     source_log = []
 
