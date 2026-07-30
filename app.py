@@ -666,12 +666,11 @@ def load_differences_database_csv():
     if os.path.exists(DIFFERENCES_DB_FILE):
 
         df = pd.read_csv(
-    DIFFERENCES_DB_FILE,
-    dtype=str,
-    keep_default_na=False,
-    encoding="utf-8-sig"
-)
-
+            DIFFERENCES_DB_FILE,
+            dtype=str,
+            keep_default_na=False,
+            encoding="utf-8-sig"
+        )
 
         df = clean_dataframe_as_text(df)
 
@@ -700,7 +699,6 @@ def load_differences_database():
         conn.close()
 
         df = df.fillna("")
-
         df = df.loc[:, ~df.columns.duplicated()].copy()
 
         for col in DIFFERENCES_COLUMNS:
@@ -715,6 +713,46 @@ def load_differences_database():
     except Exception:
 
         return load_differences_database_csv()
+
+
+def delete_differences_by_ids(ids_to_delete):
+
+    clean_ids = []
+
+    for value in ids_to_delete:
+        value = clean_text(value)
+
+        if value in ["", "None", "nan"]:
+            continue
+
+        try:
+            clean_ids.append(int(float(value)))
+        except Exception:
+            continue
+
+    clean_ids = sorted(set(clean_ids))
+
+    if not clean_ids:
+        return 0
+    conn = get_connection()
+    cursor = conn.cursor()
+
+    placeholders = ", ".join(["?"] * len(clean_ids))
+
+    cursor.execute(
+        f"""
+        DELETE FROM differences
+        WHERE id IN ({placeholders})
+        """,
+        clean_ids
+    )
+
+    deleted_count = cursor.rowcount
+
+    conn.commit()
+    conn.close()
+
+    return deleted_count
 
 
 # ======================================================
@@ -1472,12 +1510,13 @@ if "accounting_queue" not in st.session_state:
         columns=[
             "Вътрешен номер",
             "Активен номер",
+            "Difference",
             "№ документа за разлики",
             "Дата на обработка на докумнет",
             "Допълнителен коментар",
             "Тип операция"
         ]
-    )    
+    )   
 
 # ======================================================
 # SQLITE INIT
@@ -1680,15 +1719,23 @@ if st.session_state.page == "Разлики":
     # ==================================================
 
     display_df = view_df.copy()
-    display_df_for_editor = display_df.copy()
+    display_df = display_df.loc[:, ~display_df.columns.duplicated()].copy()
 
-    if "id" in display_df_for_editor.columns:
-        editor_ids = display_df_for_editor["id"].copy()
-        display_df_for_editor = display_df_for_editor.drop(
-            columns=["id"]
+    if "id" not in display_df.columns:
+        display_df.insert(
+            0,
+            "id",
+            ""
         )
-    else:
-        editor_ids = None
+
+    original_visible_ids = (
+        display_df["id"]
+        .astype(str)
+        .map(clean_text)
+        .tolist()
+    )
+
+    display_df_for_editor = display_df.copy()
 
     if "✅ Избор" not in display_df_for_editor.columns:
         display_df_for_editor.insert(
@@ -1702,10 +1749,15 @@ if st.session_state.page == "Разлики":
         use_container_width=True,
         hide_index=True,
         num_rows="dynamic",
+        disabled=["id"],
         column_config={
             "✅ Избор": st.column_config.CheckboxColumn(
                 "✅ Избор",
                 required=False
+            ),
+            "id": st.column_config.TextColumn(
+                "id",
+                disabled=True
             ),
             "СТАТУС - Попълва се от централата!": st.column_config.SelectboxColumn(
                 "СТАТУС - Попълва се от централата!",
@@ -1716,11 +1768,13 @@ if st.session_state.page == "Разлики":
         key="differences_editor"
     )
 
-    if editor_ids is not None:
+    edited_df = edited_df.loc[:, ~edited_df.columns.duplicated()].copy()
+
+    if "id" not in edited_df.columns:
         edited_df.insert(
             0,
             "id",
-            editor_ids.values
+            ""
         )
 
     selected_for_accounting = edited_df[
@@ -1731,6 +1785,11 @@ if st.session_state.page == "Разлики":
         columns=["✅ Избор"],
         errors="ignore"
     ).copy()
+
+    edited_data_df = edited_data_df.loc[
+        :,
+        ~edited_data_df.columns.duplicated()
+    ].copy()
 
     # ==================================================
     # COPY SELECTED ROWS TO ACCOUNTING
@@ -1782,7 +1841,7 @@ if st.session_state.page == "Разлики":
 
             st.rerun()
 
-    # ==================================================
+        # ==================================================
     # SAVE LOGIC - ONLY WITH SAVE BUTTON
     # ==================================================
 
@@ -1796,16 +1855,64 @@ if st.session_state.page == "Разлики":
         )
 
     if save_clicked:
+
         save_df = edited_data_df.copy()
         save_df = save_df.loc[:, ~save_df.columns.duplicated()].copy()
+
+        for col in DIFFERENCES_COLUMNS:
+            if col not in save_df.columns:
+                save_df[col] = ""
+
+        if "id" not in save_df.columns:
+            save_df.insert(
+                0,
+                "id",
+                ""
+            )
+
+        current_visible_ids = (
+            save_df["id"]
+            .astype(str)
+            .map(clean_text)
+            .tolist()
+        )
+
+        original_id_set = set(
+            [
+                x for x in original_visible_ids
+                if x not in ["", "None", "nan"]
+            ]
+        )
+
+        current_id_set = set(
+            [
+                x for x in current_visible_ids
+                if x not in ["", "None", "nan"]
+            ]
+        )
+
+        deleted_ids = sorted(
+            original_id_set - current_id_set
+        )
 
         st.session_state.undo_stack.append(
             st.session_state.differences_df.copy()
         )
+
         st.session_state.redo_stack = []
 
+        deleted_count = delete_differences_by_ids(
+            deleted_ids
+        )
+
         save_differences_database(save_df)
+
         st.session_state.differences_df = load_differences_database()
+
+        if deleted_count > 0:
+            st.success(
+                f"Изтрити редове: {deleted_count}"
+            )
 
         if filters_active:
             st.success(
@@ -1817,7 +1924,6 @@ if st.session_state.page == "Разлики":
             )
 
         st.rerun()
-
     # ==================================================
     # EXPORT / RELOAD
     # ==================================================
@@ -2232,7 +2338,9 @@ elif st.session_state.page == "Админ":
     export_df = load_differences_database()
 
     if "id" in export_df.columns:
-        export_df = export_df.drop(columns=["id"])
+        export_df = export_df.drop(
+            columns=["id"]
+        )
 
     with pd.ExcelWriter(
         backup_excel,
@@ -2253,7 +2361,11 @@ elif st.session_state.page == "Админ":
 
     st.subheader("Файлове в проекта")
 
-    files_df = pd.DataFrame({"Файл": os.listdir(".")})
+    files_df = pd.DataFrame(
+        {
+            "Файл": os.listdir(".")
+        }
+    )
 
     st.dataframe(
         files_df,
@@ -2265,22 +2377,28 @@ elif st.session_state.page == "Админ":
     # SQLITE CHECK
     # ======================================
 
-    # ======================================
-    # SQLITE CHECK
-    # ======================================
-
     if st.button("🔍 Провери SQLite структура"):
 
         try:
             conn = get_connection()
+
             info = pd.read_sql(
                 "PRAGMA table_info(differences)",
                 conn
             )
+
             conn.close()
-            st.dataframe(info)
+
+            st.dataframe(
+                info,
+                use_container_width=True,
+                hide_index=True
+            )
+
         except Exception as e:
-            st.error(str(e))
+            st.error(
+                str(e)
+            )
 
     # ======================================
     # SQLITE ID MIGRATION
@@ -2291,14 +2409,20 @@ elif st.session_state.page == "Админ":
         result = migrate_sqlite_add_id()
 
         if "Грешка" in result:
-            st.error(result)
+            st.error(
+                result
+            )
         else:
-            st.success(result)
+            st.success(
+                result
+            )
 
     st.subheader("Ръчно добавяне в Master Database")
 
     manual = st.data_editor(
-        pd.DataFrame(columns=MASTER_REQUIRED_COLUMNS),
+        pd.DataFrame(
+            columns=MASTER_REQUIRED_COLUMNS
+        ),
         use_container_width=True,
         hide_index=True,
         num_rows="dynamic",
@@ -2308,7 +2432,9 @@ elif st.session_state.page == "Админ":
     if st.button("➕ Добави към Master Database"):
 
         if manual.empty:
-            st.warning("Няма въведени редове.")
+            st.warning(
+                "Няма въведени редове."
+            )
 
         else:
             current_master = load_master_database()
@@ -2321,15 +2447,21 @@ elif st.session_state.page == "Админ":
                 ignore_index=True
             )
 
-            updated_master = clean_dataframe_as_text(updated_master)
+            updated_master = clean_dataframe_as_text(
+                updated_master
+            )
 
             updated_master["_key_internal"] = updated_master[
                 "Вътрешен номер"
-            ].map(normalize_key)
+            ].map(
+                normalize_key
+            )
 
             updated_master["_key_active"] = updated_master[
                 "Активен номер"
-            ].map(normalize_key)
+            ].map(
+                normalize_key
+            )
 
             updated_master["_dedupe_key"] = (
                 updated_master["_key_internal"]
@@ -2350,7 +2482,10 @@ elif st.session_state.page == "Админ":
                 ]
             )
 
-            save_master_database(updated_master)
+            save_master_database(
+                updated_master
+            )
+
             st.session_state.master_df = updated_master
 
             st.success(
@@ -2359,7 +2494,9 @@ elif st.session_state.page == "Админ":
 
     st.divider()
 
-    danger = st.checkbox("Покажи опасни действия")
+    danger = st.checkbox(
+        "Покажи опасни действия"
+    )
 
     if danger:
 
@@ -2367,30 +2504,159 @@ elif st.session_state.page == "Админ":
 
         with c1:
             if st.button("🧹 Изчисти основния списък Разлики"):
-                empty = pd.DataFrame(columns=DIFFERENCES_COLUMNS)
-                save_differences_database(empty)
+
+                conn = get_connection()
+                cursor = conn.cursor()
+
+                cursor.execute(
+                    "DELETE FROM differences"
+                )
+
+                conn.commit()
+                conn.close()
+
                 st.session_state.differences_df = load_differences_database()
-                st.success("Основният списък е изчистен.")
+
+                st.success(
+                    "Основният списък е изчистен."
+                )
+
                 st.rerun()
 
         with c2:
             if st.button("🧹 Изтрий Master Database и пресъздай"):
+
                 if os.path.exists(MASTER_DB_FILE):
-                    os.remove(MASTER_DB_FILE)
+                    os.remove(
+                        MASTER_DB_FILE
+                    )
 
                 new_master, source_log = build_master_database_from_excels()
-                save_master_database(new_master)
+
+                save_master_database(
+                    new_master
+                )
+
                 st.session_state.master_df = new_master
 
-                st.success("Master Database е пресъздадена.")
+                st.success(
+                    "Master Database е пресъздадена."
+                )
+
                 if source_log:
-                    st.caption("Източници: " + " | ".join(source_log))
+                    st.caption(
+                        "Източници: " + " | ".join(source_log)
+                    )
+
+
+# ======================================================
+# PAGE: STATISTICS
+# ======================================================
+
+elif st.session_state.page == "📊 Статистика":
+
+    st.markdown(
+        '<div class="section-title">📊 Статистика</div>',
+        unsafe_allow_html=True
+    )
+
+    total_rows = len(
+        differences_df
+    )
+
+    if "Difference" in differences_df.columns:
+        diff_num = safe_numeric(
+            differences_df["Difference"]
+        )
+
+        plus_rows = int(
+            (diff_num > 0).sum()
+        )
+
+        minus_rows = int(
+            (diff_num < 0).sum()
+        )
+
+    else:
+        plus_rows = 0
+        minus_rows = 0
+
+    if "СТАТУС - Попълва се от централата!" in differences_df.columns:
+
+        open_rows = int(
+            differences_df["СТАТУС - Попълва се от централата!"]
+            .astype(str)
+            .str.lower()
+            .isin(
+                [
+                    "",
+                    "нова",
+                    "подадена",
+                    "чака отговор",
+                    "обработва се"
+                ]
+            )
+            .sum()
+        )
+
+    else:
+        open_rows = 0
+
+    k1, k2, k3, k4 = st.columns(4)
+
+    k1.metric(
+        "Всички разлики",
+        total_rows
+    )
+
+    k2.metric(
+        "Плюсове",
+        plus_rows
+    )
+
+    k3.metric(
+        "Минуси",
+        minus_rows
+    )
+
+    k4.metric(
+        "Отворени",
+        open_rows
+    )
+
+    st.divider()
+
+    st.subheader(
+        "Разлики по доставчик"
+    )
+
+    if "Vendor No" in differences_df.columns and not differences_df.empty:
+
+        vendor_stats = (
+            differences_df.groupby("Vendor No")
+            .size()
+            .reset_index(name="Брой")
+            .sort_values("Брой", ascending=False)
+        )
+
+        st.dataframe(
+            vendor_stats,
+            use_container_width=True,
+            hide_index=True
+        )
+
+    else:
+        st.info(
+            "Няма данни за статистика по доставчик."
+        )
+
 
 # ======================================================
 # FOOTER
 # ======================================================
 
 st.markdown("---")
+
 st.markdown(
     """
     <div class="small-muted">
