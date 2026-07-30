@@ -298,6 +298,8 @@ def get_connection():
         DB_FILE,
         check_same_thread=False
     )
+
+
 @st.cache_data
 def load_cross_reference_lookup():
 
@@ -334,7 +336,9 @@ def load_cross_reference_lookup():
         df = df[["Item No.", "Cross-Reference No."]].copy()
 
         df["Item No."] = df["Item No."].map(normalize_key)
-        df["Cross-Reference No."] = df["Cross-Reference No."].map(clean_text)
+        df["Cross-Reference No."] = (
+            df["Cross-Reference No."].map(clean_text)
+        )
 
         df = df[
             (df["Item No."].astype(str).str.strip() != "") &
@@ -352,7 +356,68 @@ def load_cross_reference_lookup():
 
     return cross_lookup
 
+
+# ======================================================
+# PRICE LOOKUP
+# ======================================================
+
+@st.cache_data
+def load_price_lookup():
+
+    price_lookup = {}
+
+    if not os.path.exists("price.csv"):
+        return price_lookup
+
+    try:
+
+        with open(
+            "price.csv",
+            "r",
+            encoding="utf-8-sig"
+        ) as f:
+
+            for line in f:
+
+                line = line.strip()
+
+                if not line:
+                    continue
+
+                parts = line.split(",")
+
+                if len(parts) < 3:
+                    continue
+
+                item_no = parts[0].strip()
+
+                price = (
+                    parts[1].strip()
+                    + ","
+                    + parts[2].strip()
+                )
+
+                price_lookup[item_no] = price
+
+    except Exception:
+        pass
+
+    return price_lookup
+
+
 def get_excel_files():
+
+    files = []
+
+    for file in os.listdir("."):
+
+        if file.startswith("~$"):
+            continue
+
+        if file.lower().endswith(".xlsx"):
+            files.append(file)
+
+    return files
     files = []
     for file in os.listdir("."):
         if file.startswith("~$"):
