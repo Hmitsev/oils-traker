@@ -1253,27 +1253,33 @@ def read_new_claims_upload(uploaded_file):
         fallback_supplier_ref
     )
 
-    result["Price"] = sheet1["Price per Invoice"]
+        result["Price"] = sheet1["Price per Invoice"]
+
     # ==================================================
-# PRICE FIX FOR QTY = 0 FROM SHEET1
-# ==================================================
+    # PRICE FIX FOR QTY = 0 FROM SHEET1
+    # ==================================================
 
-qty_numeric = pd.to_numeric(
-    sheet1["Quantity"].astype(str).str.replace(",", ".", regex=False),
-    errors="coerce"
-).fillna(0)
+    qty_numeric = pd.to_numeric(
+        sheet1["Quantity"].astype(str).str.replace(",", ".", regex=False),
+        errors="coerce"
+    ).fillna(0)
 
-for idx in result.index:
+    for idx in result.index:
 
-    if qty_numeric.iloc[idx] == 0:
+        if qty_numeric.iloc[idx] == 0:
 
-        internal_no = normalize_key(
-            result.at[idx, "Вътрешен номер"]
-        )
+            internal_no = normalize_key(
+                result.at[idx, "Вътрешен номер"]
+            )
 
-        if internal_no in price_lookup:
+            if internal_no in price_lookup:
 
-            result.at[idx, "Price"] = price_lookup[internal_no]
+                result.at[idx, "Price"] = (
+                    price_lookup[internal_no]
+                )
+
+    # QTY идва от Sheet1 Quantity
+    result["QTY"] = sheet1["Quantity"]
    # QTY идва от Sheet1 Quantity
     result["QTY"] = sheet1["Quantity"]
 
