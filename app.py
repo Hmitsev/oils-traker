@@ -121,7 +121,7 @@ st.markdown(
     content: "";
     position: fixed;
     inset: 0;
-    background: rgba(255,255,255,0.10);
+    background: rgba(0,0,0,0.50);
     pointer-events: none;
     z-index: 0;
 }}
@@ -1553,8 +1553,7 @@ with h1:
 
 st.markdown('<div class="menu-wrapper">', unsafe_allow_html=True)
 
-m1, m3, m4, m5, m6 = st.columns(5)
-
+m1, m3, m4, m5, m6 = st.columns([1,1,1,1,1])
 with m1:
     if st.button("📋 Разлики"):
         st.session_state.page = "Разлики"
