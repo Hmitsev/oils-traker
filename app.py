@@ -459,7 +459,7 @@ def find_sheet_with_columns(excel_file, required_columns):
             continue
 
     return None, None
-    def build_master_database_from_excels():
+def build_master_database_from_excels():
     all_master_rows = []
     source_log = []
 
