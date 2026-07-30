@@ -8,8 +8,6 @@ from datetime import datetime
 
 import pandas as pd
 import streamlit as st
-from openpyxl.styles import Font, PatternFill, Border, Side, Alignment
-from openpyxl.utils import get_column_letter
 
 
 # ======================================================
@@ -1865,10 +1863,6 @@ if st.button("📋 Копирай избраните към Счетоводст
         st.rerun()
 
 
-# ==================================================
-# COPY SELECTED ROWS TO SUPPLIER
-# ==================================================
-
 if st.button("📦 Копирай избраните към Доставчик"):
 
     if selected_for_accounting.empty:
@@ -1921,9 +1915,9 @@ if st.button("📦 Копирай избраните към Доставчик")
         supplier_export["Type of Difference"] = diff_num.apply(
             lambda x:
             "short shipment"
-            if x < 0
-            else "surplus"
             if x > 0
+            else "surplus"
+            if x < 0
             else ""
         )
 
@@ -2450,14 +2444,6 @@ elif st.session_state.page == "Към Доставчик":
             columns=supplier_columns
         )
 
-    for col in supplier_columns:
-        if col not in st.session_state.supplier_queue.columns:
-            st.session_state.supplier_queue[col] = ""
-
-    st.session_state.supplier_queue = st.session_state.supplier_queue[
-        supplier_columns
-    ].copy()
-
     st.metric(
         "Редове за доставчик",
         len(st.session_state.supplier_queue)
@@ -2479,265 +2465,22 @@ elif st.session_state.page == "Към Доставчик":
 
         supplier_excel = io.BytesIO()
 
-        supplier_export_columns = [
-            "Supplier",
-            "Delivery",
-            "Invoice No.",
-            "Inv.date",
-            "Ref. Number SUPPLIER",
-            "QTY invoiced",
-            "QTY delivered",
-            "Difference",
-            "Type of Difference"
-        ]
-
-        supplier_export_df = st.session_state.supplier_queue.copy()
-
-        for col in supplier_export_columns:
-            if col not in supplier_export_df.columns:
-                supplier_export_df[col] = ""
-
-        supplier_export_df = supplier_export_df[
-            supplier_export_columns
-        ].copy()
-
-        diff_num = pd.to_numeric(
-            supplier_export_df["Difference"]
-            .astype(str)
-            .str.replace(",", ".", regex=False),
-            errors="coerce"
-        ).fillna(0)
-
-        supplier_export_df["Type of Difference"] = diff_num.apply(
-            lambda x:
-            "short shipment"
-            if x < 0
-            else "surplus"
-            if x > 0
-            else ""
-        )
-
         with pd.ExcelWriter(
             supplier_excel,
             engine="openpyxl"
         ) as writer:
 
-            supplier_export_df.to_excel(
+            st.session_state.supplier_queue.to_excel(
                 writer,
                 index=False,
-                sheet_name="Supplier",
-                startrow=2
+                sheet_name="Supplier"
             )
-
-            worksheet = writer.sheets["Supplier"]
-
-            # ===============================
-            # COLORS / STYLES
-            # ===============================
-
-            title_fill = PatternFill(
-                fill_type="solid",
-                fgColor="F2DDD0"
-            )
-
-            header_fill = PatternFill(
-                fill_type="solid",
-                fgColor="F2DDD0"
-            )
-
-            thin_black = Side(
-                style="thin",
-                color="000000"
-            )
-
-            border_all = Border(
-                left=thin_black,
-                right=thin_black,
-                top=thin_black,
-                bottom=thin_black
-            )
-
-            # ===============================
-            # TITLE
-            # ===============================
-
-            last_col = len(supplier_export_columns)
-
-            worksheet.merge_cells(
-                start_row=1,
-                start_column=1,
-                end_row=2,
-                end_column=last_col
-            )
-
-            title_cell = worksheet["A1"]
-            title_cell.value = "INTER CARS BULGARIA CLAIM FORM - DELIVERY DISCREPANCIES"
-            title_cell.font = Font(
-                name="Calibri",
-                size=15,
-                bold=True,
-                color="000000"
-            )
-            title_cell.fill = title_fill
-            title_cell.alignment = Alignment(
-                horizontal="center",
-                vertical="center"
-            )
-
-            for row in worksheet.iter_rows(
-                min_row=1,
-                max_row=2,
-                min_col=1,
-                max_col=last_col
-            ):
-                for cell in row:
-                    cell.fill = title_fill
-                    cell.border = border_all
-
-            worksheet.row_dimensions[1].height = 28
-            worksheet.row_dimensions[2].height = 28
-
-            # ===============================
-            # HEADER ROW
-            # ===============================
-
-            header_row = 3
-
-            for cell in worksheet[header_row]:
-
-                cell.font = Font(
-                    name="Calibri",
-                    size=11,
-                    bold=True,
-                    color="000000"
-                )
-
-                cell.fill = header_fill
-                cell.border = border_all
-                cell.alignment = Alignment(
-                    horizontal="center",
-                    vertical="center",
-                    wrap_text=True
-                )
-
-            worksheet.row_dimensions[header_row].height = 30
-
-            # ===============================
-            # DATA ROWS
-            # ===============================
-
-            for row in worksheet.iter_rows(
-                min_row=4,
-                max_row=worksheet.max_row,
-                min_col=1,
-                max_col=last_col
-            ):
-                for cell in row:
-                    cell.border = border_all
-                    cell.font = Font(
-                        name="Calibri",
-                        size=11,
-                        color="000000"
-                    )
-                    cell.alignment = Alignment(
-                        horizontal="center",
-                        vertical="center",
-                        wrap_text=True
-                    )
-
-            # ===============================
-            # TEXT COLUMNS
-            # ===============================
-
-            text_columns = [
-                "B",
-                "C",
-                "E"
-            ]
-
-            for col_letter in text_columns:
-                for cell in worksheetcell.number_format = "@"
-
-            # ===============================
-            # DATE COLUMN
-            # ===============================
-
-            for cell in worksheet["D"]:
-                cell.number_format = "d.m.yyyy"
-
-            # ===============================
-            # DIFFERENCE COLUMN FORMAT
-            # ===============================
-
-            difference_col = supplier_export_columns.index("Difference") + 1
-            difference_col_letter = get_column_letter(difference_col)
-
-            for row_num in range(4, worksheet.max_row + 1):
-
-                diff_cell = worksheet[f"{difference_col_letter}{row_num}"]
-
-                try:
-                    diff_value = float(
-                        str(diff_cell.value).replace(",", ".")
-                    )
-
-                    if diff_value < 0:
-                        diff_cell.font = Font(
-                            name="Calibri",
-                            size=11,
-                            bold=True,
-                            color="C00000"
-                        )
-
-                    elif diff_value > 0:
-                        diff_cell.font = Font(
-                            name="Calibri",
-                            size=11,
-                            bold=True,
-                            color="008000"
-                        )
-
-                except Exception:
-                    pass
-
-            # ===============================
-            # COLUMN WIDTHS
-            # ===============================
-
-            column_widths = {
-                "A": 42,
-                "B": 16,
-                "C": 18,
-                "D": 14,
-                "E": 28,
-                "F": 14,
-                "G": 14,
-                "H": 12,
-                "I": 24
-            }
-
-            for col_letter, width in column_widths.items():
-                worksheet.column_dimensions[col_letter].width = width
-
-            # ===============================
-            # PAGE / VIEW SETTINGS
-            # ===============================
-
-            worksheet.freeze_panes = "A4"
-            worksheet.sheet_view.showGridLines = False
-
-            worksheet.page_setup.orientation = "landscape"
-            worksheet.page_setup.fitToWidth = 1
-            worksheet.page_setup.fitToHeight = 0
-
-            worksheet.sheet_properties.pageSetUpPr.fitToPage = True
 
         st.download_button(
             "📥 Export Excel",
             data=supplier_excel.getvalue(),
             file_name="Supplier_Claim.xlsx",
-            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-            key="supplier_claim_export"
+            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
         )
 
     edited_supplier = st.data_editor(
@@ -2762,6 +2505,7 @@ elif st.session_state.page == "Към Доставчик":
             value=supplier_text,
             height=300
         )
+
 # ======================================================
 # PAGE: ADMIN
 # ======================================================
