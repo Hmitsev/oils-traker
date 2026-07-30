@@ -1158,7 +1158,7 @@ def read_new_claims_upload(uploaded_file):
     cross_ref_lookup = load_cross_reference_lookup()
 
     price_lookup = load_price_lookup()
-    )
+    
     st.write("PRICE COUNT:", len(price_lookup))
 
     st.write(
