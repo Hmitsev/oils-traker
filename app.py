@@ -2416,6 +2416,97 @@ elif st.session_state.page == "Счетоводство":
             key="accounting_selected_copy_text"
         )
 # ======================================================
+# PAGE: SUPPLIER
+# ======================================================
+
+elif st.session_state.page == "Към Доставчик":
+
+    st.markdown(
+        '<div class="section-title">📦 Към Доставчик</div>',
+        unsafe_allow_html=True
+    )
+
+    supplier_columns = [
+        "Supplier",
+        "Delivery",
+        "Invoice No.",
+        "Inv.date",
+        "Ref. Number SUPPLIER",
+        "QTY invoiced",
+        "QTY delivered",
+        "Difference",
+        "Type of Difference",
+        "remarks"
+    ]
+
+    if "supplier_queue" not in st.session_state:
+        st.session_state.supplier_queue = pd.DataFrame(
+            columns=supplier_columns
+        )
+
+    st.metric(
+        "Редове за доставчик",
+        len(st.session_state.supplier_queue)
+    )
+
+    c1, c2 = st.columns([1, 1])
+
+    with c1:
+
+        if st.button("🧹 Изчисти списъка"):
+
+            st.session_state.supplier_queue = pd.DataFrame(
+                columns=supplier_columns
+            )
+
+            st.rerun()
+
+    with c2:
+
+        supplier_excel = io.BytesIO()
+
+        with pd.ExcelWriter(
+            supplier_excel,
+            engine="openpyxl"
+        ) as writer:
+
+            st.session_state.supplier_queue.to_excel(
+                writer,
+                index=False,
+                sheet_name="Supplier"
+            )
+
+        st.download_button(
+            "📥 Export Excel",
+            data=supplier_excel.getvalue(),
+            file_name="Supplier_Claim.xlsx",
+            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        )
+
+    edited_supplier = st.data_editor(
+        st.session_state.supplier_queue,
+        use_container_width=True,
+        hide_index=True,
+        num_rows="dynamic",
+        key="supplier_queue_editor"
+    )
+
+    st.session_state.supplier_queue = edited_supplier.copy()
+
+    if not edited_supplier.empty:
+
+        supplier_text = edited_supplier.to_csv(
+            index=False,
+            sep="\t"
+        )
+
+        st.text_area(
+            "Готов текст за копиране",
+            value=supplier_text,
+            height=300
+        )
+
+# ======================================================
 # PAGE: ADMIN
 # ======================================================
 
@@ -2441,6 +2532,7 @@ elif st.session_state.page == "Админ":
         backup_excel,
         engine="openpyxl"
     ) as writer:
+
         export_df.to_excel(
             writer,
             index=False,
@@ -2467,7 +2559,6 @@ elif st.session_state.page == "Админ":
         use_container_width=True,
         hide_index=True
     )
-
     # ======================================
     # SQLITE CHECK
     # ======================================
