@@ -2450,6 +2450,14 @@ elif st.session_state.page == "Към Доставчик":
             columns=supplier_columns
         )
 
+    for col in supplier_columns:
+        if col not in st.session_state.supplier_queue.columns:
+            st.session_state.supplier_queue[col] = ""
+
+    st.session_state.supplier_queue = st.session_state.supplier_queue[
+        supplier_columns
+    ].copy()
+
     st.metric(
         "Редове за доставчик",
         len(st.session_state.supplier_queue)
@@ -2468,8 +2476,6 @@ elif st.session_state.page == "Към Доставчик":
             st.rerun()
 
     with c2:
-
-            with c2:
 
         supplier_excel = io.BytesIO()
 
@@ -2491,13 +2497,14 @@ elif st.session_state.page == "Към Доставчик":
             if col not in supplier_export_df.columns:
                 supplier_export_df[col] = ""
 
-        supplier_export_df = supplier_export_df[supplier_export_columns].copy()
+        supplier_export_df = supplier_export_df[
+            supplier_export_columns
+        ].copy()
 
-        # Корекция на Type of Difference:
-        # Difference < 0 = short shipment
-        # Difference > 0 = surplus
         diff_num = pd.to_numeric(
-            supplier_export_df["Difference"].astype(str).str.replace(",", ".", regex=False),
+            supplier_export_df["Difference"]
+            .astype(str)
+            .str.replace(",", ".", regex=False),
             errors="coerce"
         ).fillna(0)
 
@@ -2522,12 +2529,12 @@ elif st.session_state.page == "Към Доставчик":
                 startrow=2
             )
 
-            workbook = writer.book
             worksheet = writer.sheets["Supplier"]
 
             # ===============================
             # COLORS / STYLES
             # ===============================
+
             title_fill = PatternFill(
                 fill_type="solid",
                 fgColor="F2DDD0"
@@ -2553,8 +2560,8 @@ elif st.session_state.page == "Към Доставчик":
             # ===============================
             # TITLE
             # ===============================
+
             last_col = len(supplier_export_columns)
-            last_col_letter = get_column_letter(last_col)
 
             worksheet.merge_cells(
                 start_row=1,
@@ -2593,14 +2600,18 @@ elif st.session_state.page == "Към Доставчик":
             # ===============================
             # HEADER ROW
             # ===============================
+
             header_row = 3
 
-            for cell in worksheetcell.font = Font(
+            for cell in worksheet[header_row]:
+
+                cell.font = Font(
                     name="Calibri",
                     size=11,
                     bold=True,
                     color="000000"
                 )
+
                 cell.fill = header_fill
                 cell.border = border_all
                 cell.alignment = Alignment(
@@ -2614,6 +2625,7 @@ elif st.session_state.page == "Към Доставчик":
             # ===============================
             # DATA ROWS
             # ===============================
+
             for row in worksheet.iter_rows(
                 min_row=4,
                 max_row=worksheet.max_row,
@@ -2635,12 +2647,12 @@ elif st.session_state.page == "Към Доставчик":
 
             # ===============================
             # TEXT COLUMNS
-            # Запазва номерата като текст
             # ===============================
+
             text_columns = [
-                "B",  # Delivery
-                "C",  # Invoice No.
-                "E"   # Ref. Number SUPPLIER
+                "B",
+                "C",
+                "E"
             ]
 
             for col_letter in text_columns:
@@ -2649,17 +2661,20 @@ elif st.session_state.page == "Към Доставчик":
             # ===============================
             # DATE COLUMN
             # ===============================
+
             for cell in worksheet["D"]:
                 cell.number_format = "d.m.yyyy"
 
             # ===============================
             # DIFFERENCE COLUMN FORMAT
             # ===============================
+
             difference_col = supplier_export_columns.index("Difference") + 1
             difference_col_letter = get_column_letter(difference_col)
 
-            for row in range(4, worksheet.max_row + 1):
-                diff_cell = worksheet[f"{difference_col_letter}{row}"]
+            for row_num in range(4, worksheet.max_row + 1):
+
+                diff_cell = worksheet[f"{difference_col_letter}{row_num}"]
 
                 try:
                     diff_value = float(
@@ -2673,6 +2688,7 @@ elif st.session_state.page == "Към Доставчик":
                             bold=True,
                             color="C00000"
                         )
+
                     elif diff_value > 0:
                         diff_cell.font = Font(
                             name="Calibri",
@@ -2687,16 +2703,17 @@ elif st.session_state.page == "Към Доставчик":
             # ===============================
             # COLUMN WIDTHS
             # ===============================
+
             column_widths = {
-                "A": 42,  # Supplier
-                "B": 16,  # Delivery
-                "C": 18,  # Invoice No.
-                "D": 14,  # Inv.date
-                "E": 28,  # Ref. Number SUPPLIER
-                "F": 14,  # QTY invoiced
-                "G": 14,  # QTY delivered
-                "H": 12,  # Difference
-                "I": 24   # Type of Difference
+                "A": 42,
+                "B": 16,
+                "C": 18,
+                "D": 14,
+                "E": 28,
+                "F": 14,
+                "G": 14,
+                "H": 12,
+                "I": 24
             }
 
             for col_letter, width in column_widths.items():
@@ -2705,6 +2722,7 @@ elif st.session_state.page == "Към Доставчик":
             # ===============================
             # PAGE / VIEW SETTINGS
             # ===============================
+
             worksheet.freeze_panes = "A4"
             worksheet.sheet_view.showGridLines = False
 
@@ -2744,7 +2762,6 @@ elif st.session_state.page == "Към Доставчик":
             value=supplier_text,
             height=300
         )
-
 # ======================================================
 # PAGE: ADMIN
 # ======================================================
