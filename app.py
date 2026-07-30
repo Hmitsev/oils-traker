@@ -1410,7 +1410,10 @@ for idx in result.index:
             ""
         )
 
-        extra_row["Price"] = ""
+        extra_row["Price"] = price_lookup.get(
+            diff_internal,
+            ""
+        )
 
         # Когато редът липсва в Sheet1, QTY по фактура е 0
         extra_row["QTY"] = "0"
