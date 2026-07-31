@@ -8,6 +8,8 @@ from datetime import datetime
 
 import pandas as pd
 import streamlit as st
+import zipfile
+import csv
 
 
 # ======================================================
@@ -364,30 +366,135 @@ def load_cross_reference_lookup():
 
 @st.cache_data
 def load_price_lookup():
-
     price_lookup = {}
 
-    if not os.path.exists("price.csv"):
-        return price_lookup
+    price_sources = [
+        "price.zip",
+        "price.csv",
+        "Current_Prices.csv",
+        "Item No_,Current Purchase Price.txt",
+        "Current_Prices1.txt",
+    ]
+
+    def add_price_row(item_no, price):
+        item_no = normalize_key(item_no)
+        price = clean_text(price)
+
+        if item_no != "" and price != "":
+            price_lookup[item_no] = price
+
+    def parse_price_line(line):
+        line = clean_text(line)
+
+        if line == "":
+            return
+
+        # Пропускаме header, ако има такъв
+        lower_line = line.lower()
+        if "item no" in lower_line and "current purchase price" in lower_line:
+            return
+
+        # Основен формат:
+        # "G0W88Z","46,45"
+        try:
+            reader = csv.reader([line], delimiter=",", quotechar='"')
+            parts = next(reader)
+
+            if len(parts) >= 2:
+                item_no = parts[0]
+                price = parts[1]
+                add_price_row(item_no, price)
+                return
+        except Exception:
+            pass
+
+        # Backup логика, ако csv.reader не успее
+        if '","' in line:
+            parts = line.split('","', 1)
+            if len(parts) == 2:
+                item_no = parts[0].replace('"', "")
+                price = parts[1].replace('"', "")
+                add_price_row(item_no, price)
+                return
 
     try:
+        used_source = ""
 
-        df = pd.read_csv(
-            "price.csv",
-            dtype=str,
-            keep_default_na=False,
-            encoding="utf-8-sig"
-        )
+        # 1) Първо търсим ZIP
+        for file in price_sources:
+            if not os.path.exists(file):
+                continue
 
-        df = normalize_columns(df)
-        df = clean_dataframe_as_text(df)
+            if file.lower().endswith(".zip"):
+                used_source = file
 
-        if (
-            "Item No_" not in df.columns
-            or
-            "Current Purchase Price" not in df.columns
-        ):
-            return price_lookup
+                with zipfile.ZipFile(file, "r") as z:
+                    inner_files = [
+                        name for name in z.namelist()
+                        if not name.endswith("/")
+                        and (
+                            name.lower().endswith(".csv")
+                            or name.lower().endswith(".txt")
+                        )
+                    ]
+
+                    if not inner_files:
+                        continue
+
+                    # Взимаме първия CSV/TXT файл вътре в ZIP-а
+                    inner_file = inner_files[0]
+
+                    with z.open(inner_file) as f:
+                        for raw_line in f:
+                            try:
+                                line = raw_line.decode("utf-8-sig")
+                            except Exception:
+                                try:
+                                    line = raw_line.decode("cp1251")
+                                except Exception:
+                                    line = raw_line.decode("latin1", errors="ignore")
+
+                            parse_price_line(line)
+
+                break
+
+        # 2) Ако няма ZIP или не е напълнил lookup, пробваме директни файлове
+        if not price_lookup:
+            for file in price_sources:
+                if not os.path.exists(file):
+                    continue
+
+                if file.lower().endswith(".zip"):
+                    continue
+
+                used_source = file
+
+                try:
+                    with open(file, "r", encoding="utf-8-sig", errors="ignore") as f:
+                        for line in f:
+                            parse_price_line(line)
+                except Exception:
+                    with open(file, "r", encoding="cp1251", errors="ignore") as f:
+                        for line in f:
+                            parse_price_line(line)
+
+                if price_lookup:
+                    break
+
+        # Debug проверка за важния артикул
+        if "G0W88Z" in price_lookup:
+            st.caption(
+                f"PRICE FILE OK: {used_source} | цени: {len(price_lookup)} | G0W88Z = {price_lookup.get('G0W88Z')}"
+            )
+        else:
+            st.caption(
+                f"PRICE FILE LOADED: {used_source} | цени: {len(price_lookup)} | G0W88Z НЕ Е НАМЕРЕН"
+            )
+
+    except Exception as e:
+        st.error(f"PRICE ERROR: {e}")
+
+    return price_lookup
 
         for _, row in df.iterrows():
 
