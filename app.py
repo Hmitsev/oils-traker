@@ -3043,7 +3043,7 @@ elif st.session_state.page == "📊 Статистика":
 
     st.divider()
 
-    # ==================================================
+        # ==================================================
     # BUTTON 1 CONTENT
     # ==================================================
 
@@ -3092,21 +3092,19 @@ elif st.session_state.page == "📊 Статистика":
                 )
 
             chart_df = pd.DataFrame(
-    {
-        "Стойност": [
-            total_plus_value,
-            total_minus_value
-        ]
-    },
-    index=[
-        "Плюсове",
-        "Минуси"
-    ]
-)
+                {
+                    "Стойност": [
+                        total_plus_value,
+                        total_minus_value
+                    ]
+                },
+                index=[
+                    "Плюсове",
+                    "Минуси"
+                ]
+            )
 
-st.bar_chart(
-    chart_df
-)
+            st.bar_chart(chart_df)
 
         else:
 
