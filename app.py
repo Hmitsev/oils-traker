@@ -496,30 +496,6 @@ def load_price_lookup():
 
     return price_lookup
 
-        for _, row in df.iterrows():
-
-            item_no = normalize_key(
-                row.get("Item No_", "")
-            )
-
-            price = clean_text(
-                row.get(
-                    "Current Purchase Price",
-                    ""
-                )
-            )
-
-            if item_no != "" and price != "":
-                price_lookup[item_no] = price
-
-    except Exception as e:
-
-        st.error(
-            f"PRICE ERROR: {e}"
-        )
-
-    return price_lookup
-
 
 def get_excel_files():
 
