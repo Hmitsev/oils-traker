@@ -481,15 +481,6 @@ def load_price_lookup():
                 if price_lookup:
                     break
 
-        # Debug проверка за важния артикул
-        if "G0W88Z" in price_lookup:
-            st.caption(
-                f"PRICE FILE OK: {used_source} | цени: {len(price_lookup)} | G0W88Z = {price_lookup.get('G0W88Z')}"
-            )
-        else:
-            st.caption(
-                f"PRICE FILE LOADED: {used_source} | цени: {len(price_lookup)} | G0W88Z НЕ Е НАМЕРЕН"
-            )
 
     except Exception as e:
         st.error(f"PRICE ERROR: {e}")
