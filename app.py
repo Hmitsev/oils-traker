@@ -11,7 +11,6 @@ import streamlit as st
 import zipfile
 import csv
 
-
 # ======================================================
 # APP CONFIG
 # ======================================================
@@ -3044,7 +3043,7 @@ elif st.session_state.page == "📊 Статистика":
 
     st.divider()
 
-         # ==================================================
+    # ==================================================
     # BUTTON 1 CONTENT
     # ==================================================
 
@@ -3092,186 +3091,23 @@ elif st.session_state.page == "📊 Статистика":
                     f"{total_minus_value:,.2f}".replace(",", " ")
                 )
 
-            max_chart_value = max(
-                total_plus_value,
-                total_minus_value
-            )
+            chart_df = pd.DataFrame(
+    {
+        "Стойност": [
+            total_plus_value,
+            total_minus_value
+        ]
+    },
+    index=[
+        "Плюсове",
+        "Минуси"
+    ]
+)
 
-            if max_chart_value <= 0:
-                max_chart_value = 1
-
-            plus_height = int(
-                (total_plus_value / max_chart_value) * 340
-            )
-
-            minus_height = int(
-                (total_minus_value / max_chart_value) * 340
-            )
-
-            if total_plus_value > 0 and plus_height < 30:
-                plus_height = 30
-
-            if total_minus_value > 0 and minus_height < 30:
-                minus_height = 30
-
-            plus_label = f"{total_plus_value:,.0f}".replace(",", " ")
-            minus_label = f"{total_minus_value:,.0f}".replace(",", " ")
-
-            st.markdown(
-                f"""
-                <div style="
-                    width: 100%;
-                    margin-top: 25px;
-                    padding: 28px 35px 35px 35px;
-                    border: 3px solid rgba(255,255,255,0.35);
-                    background:
-                        linear-gradient(
-                            180deg,
-                            rgba(255,255,255,0.13) 0%,
-                            rgba(0,0,0,0.35) 100%
-                        );
-                    backdrop-filter: blur(8px);
-                    -webkit-backdrop-filter: blur(8px);
-                    box-shadow:
-                        inset 0 1px 0 rgba(255,255,255,0.25),
-                        0 12px 30px rgba(0,0,0,0.35);
-                ">
-
-                    <div style="
-                        text-align: center;
-                        color: white;
-                        font-size: 24px;
-                        font-weight: 900;
-                        margin-bottom: 28px;
-                        letter-spacing: 1px;
-                    ">
-                        Стойност тотал от Нави
-                    </div>
-
-                    <div style="
-                        height: 420px;
-                        display: flex;
-                        align-items: flex-end;
-                        justify-content: center;
-                        gap: 120px;
-                        padding: 35px 30px 25px 30px;
-                        background:
-                            repeating-linear-gradient(
-                                to top,
-                                rgba(64,108,255,0.65) 0px,
-                                rgba(64,108,255,0.65) 2px,
-                                transparent 2px,
-                                transparent 68px
-                            );
-                        border-left: 3px solid rgba(255,255,255,0.35);
-                        border-bottom: 5px solid rgba(255,255,255,0.55);
-                    ">
-
-                        <div style="
-                            display: flex;
-                            flex-direction: column;
-                            align-items: center;
-                            justify-content: flex-end;
-                            height: 100%;
-                        ">
-
-                            <div style="
-                                color: white;
-                                font-size: 21px;
-                                font-weight: 900;
-                                margin-bottom: 10px;
-                                text-shadow: 0 2px 4px rgba(0,0,0,0.7);
-                            ">
-                                {plus_label}
-                            </div>
-
-                            <div style="
-                                width: 150px;
-                                height: {plus_height}px;
-                                background:
-                                    linear-gradient(
-                                        90deg,
-                                        #8c6d00 0%,
-                                        #fff2a8 18%,
-                                        #ffe16a 50%,
-                                        #fff7c8 82%,
-                                        #8c6d00 100%
-                                    );
-                                border: 3px solid #fff2b2;
-                                box-shadow:
-                                    inset -12px 0 16px rgba(120,90,0,0.35),
-                                    inset 12px 0 18px rgba(255,255,255,0.65),
-                                    0 0 16px rgba(255,222,90,0.55);
-                            ">
-                            </div>
-
-                            <div style="
-                                margin-top: 14px;
-                                color: white;
-                                font-size: 20px;
-                                font-weight: 900;
-                            ">
-                                Плюсове
-                            </div>
-
-                        </div>
-
-                        <div style="
-                            display: flex;
-                            flex-direction: column;
-                            align-items: center;
-                            justify-content: flex-end;
-                            height: 100%;
-                        ">
-
-                            <div style="
-                                color: white;
-                                font-size: 21px;
-                                font-weight: 900;
-                                margin-bottom: 10px;
-                                text-shadow: 0 2px 4px rgba(0,0,0,0.7);
-                            ">
-                                {minus_label}
-                            </div>
-
-                            <div style="
-                                width: 150px;
-                                height: {minus_height}px;
-                                background:
-                                    linear-gradient(
-                                        90deg,
-                                        #7a4b00 0%,
-                                        #ffd27a 18%,
-                                        #d48806 50%,
-                                        #ffe0a3 82%,
-                                        #7a4b00 100%
-                                    );
-                                border: 3px solid #ffe0a3;
-                                box-shadow:
-                                    inset -12px 0 16px rgba(80,45,0,0.40),
-                                    inset 12px 0 18px rgba(255,255,255,0.55),
-                                    0 0 16px rgba(255,167,38,0.45);
-                            ">
-                            </div>
-
-                            <div style="
-                                margin-top: 14px;
-                                color: white;
-                                font-size: 20px;
-                                font-weight: 900;
-                            ">
-                                Минуси
-                            </div>
-
-                        </div>
-
-                    </div>
-
-                </div>
-                """,
-                unsafe_allow_html=True
-            )
-
+st.bar_chart(
+    chart_df
+)
+`
         else:
 
             st.info(
