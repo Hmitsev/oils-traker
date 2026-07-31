@@ -10,7 +10,6 @@ import pandas as pd
 import streamlit as st
 import zipfile
 import csv
-import matplotlib.pyplot as plt
 
 # ======================================================
 # APP CONFIG
@@ -3044,7 +3043,7 @@ elif st.session_state.page == "📊 Статистика":
 
     st.divider()
 
-        # ==================================================
+    # ==================================================
     # BUTTON 1 CONTENT
     # ==================================================
 
@@ -3102,98 +3101,22 @@ elif st.session_state.page == "📊 Статистика":
                 total_minus_value
             ]
 
-            fig, ax = plt.subplots(
-                figsize=(12, 5)
-            )
+            chart_df = pd.DataFrame(
+    {
+        "Тип": [
+            "Плюсове",
+            "Минуси"
+        ],
+        "Стойност": [
+            total_plus_value,
+            total_minus_value
+        ]
+    }
+)
 
-            bars = ax.bar(
-                chart_labels,
-                chart_values,
-                color=[
-                    "#fff2a8",
-                    "#ffe28a"
-                ],
-                edgecolor="#b89b2f",
-                linewidth=2
-            )
-
-            ax.set_title(
-                "Стойност тотал от Нави",
-                fontsize=18,
-                fontweight="bold",
-                color="white",
-                pad=20
-            )
-
-            ax.set_ylabel(
-                "Стойност",
-                fontsize=12,
-                color="white"
-            )
-
-            ax.grid(
-                axis="y",
-                color="#2f6fff",
-                linestyle="-",
-                linewidth=1,
-                alpha=0.70
-            )
-
-            ax.set_axisbelow(True)
-
-            ax.tick_params(
-                axis="x",
-                colors="white",
-                labelsize=12
-            )
-
-            ax.tick_params(
-                axis="y",
-                colors="white",
-                labelsize=11
-            )
-
-            ax.set_facecolor(
-                (0, 0, 0, 0)
-            )
-
-            fig.patch.set_alpha(
-                0
-            )
-
-            max_value = max(
-                chart_values
-            ) if max(chart_values) > 0 else 1
-
-            ax.set_ylim(
-                0,
-                max_value * 1.25
-            )
-
-            for bar in bars:
-
-                height = bar.get_height()
-
-                ax.text(
-                    bar.get_x() + bar.get_width() / 2,
-                    height + max_value * 0.03,
-                    f"{height:,.0f}".replace(",", " "),
-                    ha="center",
-                    va="bottom",
-                    fontsize=14,
-                    fontweight="bold",
-                    color="white"
-                )
-
-            for spine in ax.spines.values():
-                spine.set_color(
-                    "#444444"
-                )
-
-            st.pyplot(
-                fig,
-                use_container_width=True
-            )
+st.bar_chart(
+    chart_df.set_index("Тип")
+)
 
         else:
 
