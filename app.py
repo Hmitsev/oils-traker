@@ -3107,7 +3107,7 @@ elif st.session_state.page == "📊 Статистика":
 st.bar_chart(
     chart_df
 )
-`
+
         else:
 
             st.info(
