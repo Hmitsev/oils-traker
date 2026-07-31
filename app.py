@@ -3043,7 +3043,7 @@ elif st.session_state.page == "📊 Статистика":
 
     st.divider()
 
-        # ==================================================
+         # ==================================================
     # BUTTON 1 CONTENT
     # ==================================================
 
@@ -3053,13 +3053,71 @@ elif st.session_state.page == "📊 Статистика":
             "📊 Стойност тотал от Нави по тип разлика"
         )
 
+        c1, c2 = st.columns(2)
+
+        with c1:
+            selected_month = st.selectbox(
+                "Месец",
+                [
+                    "Всички",
+                    "01",
+                    "02",
+                    "03",
+                    "04",
+                    "05",
+                    "06",
+                    "07",
+                    "08",
+                    "09",
+                    "10",
+                    "11",
+                    "12"
+                ],
+                key="stats_month"
+            )
+
+        with c2:
+            selected_year = st.selectbox(
+                "Година",
+                [
+                    "Всички",
+                    "2024",
+                    "2025",
+                    "2026",
+                    "2027"
+                ],
+                key="stats_year"
+            )
+
         if (
             "Difference" in differences_df.columns
             and "Стойност тотал от Нави" in differences_df.columns
+            and "Дата на подаване" in differences_df.columns
             and not differences_df.empty
         ):
 
             stat_df = differences_df.copy()
+
+            date_parts = (
+                stat_df["Дата на подаване"]
+                .astype(str)
+                .str.split(".", expand=True)
+            )
+
+            if len(date_parts.columns) >= 3:
+
+                stat_df["MONTH"] = date_parts[1]
+                stat_df["YEAR"] = date_parts[2]
+
+                if selected_month != "Всички":
+                    stat_df = stat_df[
+                        stat_df["MONTH"] == selected_month
+                    ]
+
+                if selected_year != "Всички":
+                    stat_df = stat_df[
+                        stat_df["YEAR"] == selected_year
+                    ]
 
             difference_num = safe_numeric(
                 stat_df["Difference"]
@@ -3077,15 +3135,15 @@ elif st.session_state.page == "📊 Статистика":
                 value_num[difference_num < 0].sum()
             )
 
-            c1, c2 = st.columns(2)
+            m1, m2 = st.columns(2)
 
-            with c1:
+            with m1:
                 st.metric(
                     "Обща стойност плюсове",
                     f"{total_plus_value:,.2f}".replace(",", " ")
                 )
 
-            with c2:
+            with m2:
                 st.metric(
                     "Обща стойност минуси",
                     f"{total_minus_value:,.2f}".replace(",", " ")
@@ -3094,25 +3152,25 @@ elif st.session_state.page == "📊 Статистика":
             chart_df = pd.DataFrame(
                 {
                     "Стойност": [
-                        total_plus_value,
-                        total_minus_value
+                        total_minus_value,
+                        total_plus_value
                     ]
                 },
                 index=[
-                    "Плюсове",
-                    "Минуси"
+                    "Минуси",
+                    "Плюсове"
                 ]
             )
 
             st.bar_chart(
                 chart_df,
                 height=500
-            )      
+            )
 
         else:
 
             st.info(
-                "Няма достатъчно данни за статистика по стойност тотал от Нави."
+                "Няма достатъчно данни за статистика."
             )
     # ==================================================
     # BUTTON 2 CONTENT
