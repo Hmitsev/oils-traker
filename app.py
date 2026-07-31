@@ -2923,6 +2923,17 @@ elif st.session_state.page == "📊 Статистика":
         unsafe_allow_html=True
     )
 
+    # ==================================================
+    # INIT STATISTICS SUBPAGE
+    # ==================================================
+
+    if "statistics_tab" not in st.session_state:
+        st.session_state.statistics_tab = "Бутон 1"
+
+    # ==================================================
+    # MAIN STATISTICS
+    # ==================================================
+
     total_rows = len(
         differences_df
     )
@@ -2989,30 +3000,115 @@ elif st.session_state.page == "📊 Статистика":
 
     st.divider()
 
-    st.subheader(
-        "Разлики по доставчик"
-    )
+    # ==================================================
+    # STATISTICS BUTTON MENU
+    # ==================================================
 
-    if "Vendor No" in differences_df.columns and not differences_df.empty:
+    b1, b2, b3, b4 = st.columns(4)
 
-        vendor_stats = (
-            differences_df.groupby("Vendor No")
-            .size()
-            .reset_index(name="Брой")
-            .sort_values("Брой", ascending=False)
-        )
+    with b1:
+        if st.button(
+            "📊 Бутон 1",
+            key="statistics_button_1",
+            use_container_width=True
+        ):
+            st.session_state.statistics_tab = "Бутон 1"
+            st.rerun()
 
-        st.dataframe(
-            vendor_stats,
-            use_container_width=True,
-            hide_index=True
-        )
+    with b2:
+        if st.button(
+            "📈 Бутон 2",
+            key="statistics_button_2",
+            use_container_width=True
+        ):
+            st.session_state.statistics_tab = "Бутон 2"
+            st.rerun()
 
-    else:
+    with b3:
+        if st.button(
+            "📉 Бутон 3",
+            key="statistics_button_3",
+            use_container_width=True
+        ):
+            st.session_state.statistics_tab = "Бутон 3"
+            st.rerun()
+
+    with b4:
+        if st.button(
+            "🏢 Бутон 4",
+            key="statistics_button_4",
+            use_container_width=True
+        ):
+            st.session_state.statistics_tab = "Бутон 4"
+            st.rerun()
+
+    st.divider()
+
+    # ==================================================
+    # BUTTON 1 CONTENT
+    # ==================================================
+
+    if st.session_state.statistics_tab == "Бутон 1":
+
+        st.subheader("📊 Бутон 1")
+
         st.info(
-            "Няма данни за статистика по доставчик."
+            "Тук ще добавим първата конкретна статистика."
         )
 
+    # ==================================================
+    # BUTTON 2 CONTENT
+    # ==================================================
+
+    elif st.session_state.statistics_tab == "Бутон 2":
+
+        st.subheader("📈 Бутон 2")
+
+        st.info(
+            "Тук ще добавим втората конкретна статистика."
+        )
+
+    # ==================================================
+    # BUTTON 3 CONTENT
+    # ==================================================
+
+    elif st.session_state.statistics_tab == "Бутон 3":
+
+        st.subheader("📉 Бутон 3")
+
+        st.info(
+            "Тук ще добавим третата конкретна статистика."
+        )
+
+    # ==================================================
+    # BUTTON 4 CONTENT
+    # ==================================================
+
+    elif st.session_state.statistics_tab == "Бутон 4":
+
+        st.subheader(
+            "Разлики по доставчик"
+        )
+
+        if "Vendor No" in differences_df.columns and not differences_df.empty:
+
+            vendor_stats = (
+                differences_df.groupby("Vendor No")
+                .size()
+                .reset_index(name="Брой")
+                .sort_values("Брой", ascending=False)
+            )
+
+            st.dataframe(
+                vendor_stats,
+                use_container_width=True,
+                hide_index=True
+            )
+
+        else:
+            st.info(
+                "Няма данни за статистика по доставчик."
+            )
 
 # ======================================================
 # FOOTER
