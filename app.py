@@ -3043,7 +3043,7 @@ elif st.session_state.page == "📊 Статистика":
 
     st.divider()
 
-    # ==================================================
+        # ==================================================
     # BUTTON 1 CONTENT
     # ==================================================
 
@@ -3091,39 +3091,28 @@ elif st.session_state.page == "📊 Статистика":
                     f"{total_minus_value:,.2f}"
                 )
 
-            chart_labels = [
-                "Плюсове",
-                "Минуси"
-            ]
-
-            chart_values = [
-                total_plus_value,
-                total_minus_value
-            ]
-
             chart_df = pd.DataFrame(
-    {
-        "Тип": [
-            "Плюсове",
-            "Минуси"
-        ],
-        "Стойност": [
-            total_plus_value,
-            total_minus_value
-        ]
-    }
-)
+                {
+                    "Тип": [
+                        "Плюсове",
+                        "Минуси"
+                    ],
+                    "Стойност": [
+                        total_plus_value,
+                        total_minus_value
+                    ]
+                }
+            )
 
-st.bar_chart(
-    chart_df.set_index("Тип")
-)
+            st.bar_chart(
+                chart_df.set_index("Тип")
+            )
 
         else:
 
             st.info(
                 "Няма достатъчно данни за статистика по стойност тотал от Нави."
             )
-
     # ==================================================
     # BUTTON 2 CONTENT
     # ==================================================
