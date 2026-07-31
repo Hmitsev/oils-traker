@@ -10,6 +10,8 @@ import pandas as pd
 import streamlit as st
 import zipfile
 import csv
+import plotly.graph_objects as go
+
 
 # ======================================================
 # APP CONFIG
@@ -3043,7 +3045,7 @@ elif st.session_state.page == "📊 Статистика":
 
     st.divider()
 
-        # ==================================================
+         # ==================================================
     # BUTTON 1 CONTENT
     # ==================================================
 
@@ -3091,21 +3093,62 @@ elif st.session_state.page == "📊 Статистика":
                     f"{total_minus_value:,.2f}"
                 )
 
-            chart_df = pd.DataFrame(
-                {
-                    "Тип": [
-                        "Плюсове",
-                        "Минуси"
+            fig = go.Figure()
+
+            fig.add_bar(
+                x=[
+                    "Плюсове",
+                    "Минуси"
+                ],
+                y=[
+                    total_plus_value,
+                    total_minus_value
+                ],
+                text=[
+                    f"{total_plus_value:,.0f}".replace(",", " "),
+                    f"{total_minus_value:,.0f}".replace(",", " ")
+                ],
+                textposition="outside",
+                marker=dict(
+                    color=[
+                        "#d4af37",
+                        "#b8860b"
                     ],
-                    "Стойност": [
-                        total_plus_value,
-                        total_minus_value
-                    ]
-                }
+                    line=dict(
+                        color="#fff2b2",
+                        width=3
+                    )
+                )
             )
 
-            st.bar_chart(
-                chart_df.set_index("Тип")
+            fig.update_layout(
+                title={
+                    "text": "Стойност тотал от Нави",
+                    "x": 0.5
+                },
+                paper_bgcolor="rgba(0,0,0,0)",
+                plot_bgcolor="rgba(0,0,0,0)",
+                height=600,
+                showlegend=False,
+                font=dict(
+                    color="white",
+                    size=16
+                ),
+                xaxis=dict(
+                    title="",
+                    showgrid=False
+                ),
+                yaxis=dict(
+                    title="Стойност",
+                    showgrid=True,
+                    gridcolor="#406cff",
+                    gridwidth=1
+                )
+            )
+
+            st.plotly_chart(
+                fig,
+                use_container_width=True
             )
 
         else:
