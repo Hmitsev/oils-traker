@@ -2121,43 +2121,49 @@ if st.session_state.page == "Разлики":
             st.rerun()
 
     # ==================================================
-    # SAVE LOGIC - ONLY WITH SAVE BUTTON
-    # ==================================================
+# SAVE LOGIC - ONLY WITH SAVE BUTTON
+# ==================================================
 
-    if filters_active:
+if filters_active:
 
-        st.warning(
-            "Работиш във филтриран изглед. Промените НЕ се записват автоматично. Натисни 💾 SAVE, за да запишеш само видимите редактирани редове по ID."
+    st.warning(
+        "Работиш във филтриран изглед. Промените НЕ се записват автоматично. Натисни 💾 SAVE, за да запишеш само видимите редактирани редове по ID."
+    )
+
+else:
+
+    st.info(
+        "Няма активен филтър. Промените НЕ се записват автоматично. Натисни 💾 SAVE, за да запишеш."
+    )
+
+if save_clicked:
+
+    save_df = edited_data_df.copy()
+    save_df = save_df.loc[:, ~save_df.columns.duplicated()].copy()
+
+    for col in DIFFERENCES_COLUMNS:
+        if col not in save_df.columns:
+            save_df[col] = ""
+
+    if "id" not in save_df.columns:
+        save_df.insert(
+            0,
+            "id",
+            ""
         )
-
-    else:
-
-        st.info(
-            "Няма активен филтър. Промените НЕ се записват автоматично. Натисни 💾 SAVE, за да запишеш."
-        )
-
-    if save_clicked:
-
-        save_df = edited_data_df.copy()
-        save_df = save_df.loc[:, ~save_df.columns.duplicated()].copy()
-    
-        for col in DIFFERENCES_COLUMNS:
-            if col not in save_df.columns:
-                save_df[col] = ""
-    
-        if "id" not in save_df.columns:
-            save_df.insert(
-                0,
-                "id",
-                ""
-            )
 
     current_db_df = load_differences_database()
     current_db_rows = len(current_db_df)
 
-    st.error(f"SAVE ROWS = {len(save_df)}")
-    st.error(f"CURRENT DB ROWS = {current_db_rows}")
+    st.error(
+        f"SAVE ROWS = {len(save_df)}"
+    )
 
+    st.error(
+        f"CURRENT DB ROWS = {current_db_rows}"
+    )
+
+    
     # ==================================================
     # HARD SAFETY - BLOCK EMPTY SAVE BEFORE DELETE
     # ==================================================
