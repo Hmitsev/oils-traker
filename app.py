@@ -2138,19 +2138,19 @@ if st.session_state.page == "Разлики":
 
     if save_clicked:
 
-    save_df = edited_data_df.copy()
-    save_df = save_df.loc[:, ~save_df.columns.duplicated()].copy()
-
-    for col in DIFFERENCES_COLUMNS:
-        if col not in save_df.columns:
-            save_df[col] = ""
-
-    if "id" not in save_df.columns:
-        save_df.insert(
-            0,
-            "id",
-            ""
-        )
+        save_df = edited_data_df.copy()
+        save_df = save_df.loc[:, ~save_df.columns.duplicated()].copy()
+    
+        for col in DIFFERENCES_COLUMNS:
+            if col not in save_df.columns:
+                save_df[col] = ""
+    
+        if "id" not in save_df.columns:
+            save_df.insert(
+                0,
+                "id",
+                ""
+            )
 
     current_db_df = load_differences_database()
     current_db_rows = len(current_db_df)
