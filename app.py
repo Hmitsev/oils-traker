@@ -1665,6 +1665,18 @@ if "page" not in st.session_state:
 if "differences_df" not in st.session_state:
     st.session_state.differences_df = load_differences_database()
 
+db_rows = load_differences_database()
+
+st.write(
+    "DATABASE ROWS:",
+    len(db_rows)
+)
+
+st.write(
+    "SESSION ROWS:",
+    len(st.session_state.differences_df)
+)
+
 if "preview_claims_df" not in st.session_state:
     st.session_state.preview_claims_df = pd.DataFrame(
         columns=DIFFERENCES_COLUMNS
@@ -2126,75 +2138,96 @@ if st.session_state.page == "Разлики":
 
     if save_clicked:
 
-        save_df = edited_data_df.copy()
-        save_df = save_df.loc[:, ~save_df.columns.duplicated()].copy()
+    save_df = edited_data_df.copy()
+    save_df = save_df.loc[:, ~save_df.columns.duplicated()].copy()
 
-        for col in DIFFERENCES_COLUMNS:
-            if col not in save_df.columns:
-                save_df[col] = ""
+    for col in DIFFERENCES_COLUMNS:
+        if col not in save_df.columns:
+            save_df[col] = ""
 
-        if "id" not in save_df.columns:
-            save_df.insert(
-                0,
-                "id",
-                ""
-            )
-
-        current_visible_ids = (
-            save_df["id"]
-            .astype(str)
-            .map(clean_text)
-            .tolist()
+    if "id" not in save_df.columns:
+        save_df.insert(
+            0,
+            "id",
+            ""
         )
 
-        original_id_set = set(
-            [
-                x for x in original_visible_ids
-                if x not in ["", "None", "nan"]
-            ]
+    current_db_df = load_differences_database()
+    current_db_rows = len(current_db_df)
+
+    st.error(f"SAVE ROWS = {len(save_df)}")
+    st.error(f"CURRENT DB ROWS = {current_db_rows}")
+
+    # ==================================================
+    # HARD SAFETY - BLOCK EMPTY SAVE BEFORE DELETE
+    # ==================================================
+
+    if current_db_rows > 0 and len(save_df) == 0:
+
+        st.error(
+            "Блокиран SAVE! Таблицата за запис е празна, а базата има данни. Нищо не е изтрито и нищо не е записано."
         )
 
-        current_id_set = set(
-            [
-                x for x in current_visible_ids
-                if x not in ["", "None", "nan"]
-            ]
+        st.stop()
+
+    # ==================================================
+    # CONTINUE ONLY IF SAVE_DF IS SAFE
+    # ==================================================
+
+    current_visible_ids = (
+        save_df["id"]
+        .astype(str)
+        .map(clean_text)
+        .tolist()
+    )
+
+    original_id_set = set(
+        [
+            x for x in original_visible_ids
+            if x not in ["", "None", "nan"]
+        ]
+    )
+
+    current_id_set = set(
+        [
+            x for x in current_visible_ids
+            if x not in ["", "None", "nan"]
+        ]
+    )
+
+    deleted_ids = sorted(
+        original_id_set - current_id_set
+    )
+
+    st.session_state.undo_stack.append(
+        st.session_state.differences_df.copy()
+    )
+
+    st.session_state.redo_stack = []
+
+    deleted_count = delete_differences_by_ids(
+        deleted_ids
+    )
+
+    save_differences_database(save_df)
+
+    st.session_state.differences_df = load_differences_database()
+
+    if deleted_count > 0:
+        st.success(
+            f"Изтрити редове: {deleted_count}"
         )
 
-        deleted_ids = sorted(
-            original_id_set - current_id_set
+    if filters_active:
+        st.success(
+            f"Записани са видимите редове от филтрирания изглед: {len(save_df)}"
+        )
+    else:
+        st.success(
+            f"Записани са редове: {len(save_df)}"
         )
 
-        st.session_state.undo_stack.append(
-            st.session_state.differences_df.copy()
-        )
-
-        st.session_state.redo_stack = []
-
-        deleted_count = delete_differences_by_ids(
-            deleted_ids
-        )
-
-        save_differences_database(save_df)
-
-        st.session_state.differences_df = load_differences_database()
-       
-
-        if deleted_count > 0:
-            st.success(
-                f"Изтрити редове: {deleted_count}"
-            )
-
-        if filters_active:
-            st.success(
-                f"Записани са видимите редове от филтрирания изглед: {len(save_df)}"
-            )
-        else:
-            st.success(
-                f"Записани са редове: {len(save_df)}"
-            )
-
-        st.rerun()
+    st.rerun()
     # ==================================================
     # EXPORT / RELOAD
     # ==================================================
