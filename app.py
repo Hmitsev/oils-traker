@@ -28,7 +28,14 @@ st.set_page_config(
 # ======================================================
 
 MASTER_DB_FILE = "master_database.csv"
+
+# Основен CSV backup на таблицата Разлики
 DIFFERENCES_DB_FILE = "differences_database.csv"
+
+# Допълнителен авариен CSV backup
+DIFFERENCES_BACKUP_FILE = "differences_database_backup.csv"
+
+# SQLite база
 DB_FILE = "differences.db"
 
 MASTER_REQUIRED_COLUMNS = [
@@ -295,10 +302,157 @@ def clean_dataframe_as_text(df):
 # ======================================================
 
 def get_connection():
-    return sqlite3.connect(
+    conn = sqlite3.connect(
         DB_FILE,
+        timeout=30,
         check_same_thread=False
     )
+
+    try:
+        conn.execute("PRAGMA journal_mode=WAL")
+        conn.execute("PRAGMA busy_timeout=30000")
+    except Exception:
+        pass
+
+    return conn
+
+
+def ensure_differences_table(conn):
+    cursor = conn.cursor()
+
+    columns_sql = ", ".join(
+        [f'"{col}" TEXT' for col in DIFFERENCES_COLUMNS]
+    )
+
+    cursor.execute(
+        f"""
+        CREATE TABLE IF NOT EXISTS differences (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            {columns_sql}
+        )
+        """
+    )
+
+    conn.commit()
+
+    table_info = pd.read_sql(
+        "PRAGMA table_info(differences)",
+        conn
+    )
+
+    existing_columns = table_info["name"].tolist()
+
+    for col in DIFFERENCES_COLUMNS:
+        if col not in existing_columns:
+            cursor.execute(
+                f'ALTER TABLE differences ADD COLUMN "{col}" TEXT'
+            )
+
+    conn.commit()
+
+
+def prepare_differences_dataframe(df, keep_id=True):
+    if df is None:
+        df = pd.DataFrame(columns=DIFFERENCES_COLUMNS)
+
+    df = df.copy()
+    df = df.loc[:, ~df.columns.duplicated()].copy()
+    df = df.fillna("")
+
+    for col in DIFFERENCES_COLUMNS:
+        if col not in df.columns:
+            df[col] = ""
+
+    if keep_id and "id" in df.columns:
+        df = df[["id"] + DIFFERENCES_COLUMNS]
+    else:
+        df = df[DIFFERENCES_COLUMNS]
+
+    df = clean_dataframe_as_text(df)
+
+    return df
+
+
+def write_differences_csv_backups(df):
+    backup_df = prepare_differences_dataframe(
+        df,
+        keep_id=True
+    )
+
+    backup_df.to_csv(
+        DIFFERENCES_DB_FILE,
+        index=False,
+        encoding="utf-8-sig"
+    )
+
+    backup_df.to_csv(
+        DIFFERENCES_BACKUP_FILE,
+        index=False,
+        encoding="utf-8-sig"
+    )
+
+
+def read_differences_csv_backup():
+    backup_sources = [
+        DIFFERENCES_DB_FILE,
+        DIFFERENCES_BACKUP_FILE
+    ]
+
+    best_df = pd.DataFrame(columns=DIFFERENCES_COLUMNS)
+
+    for file in backup_sources:
+        if not os.path.exists(file):
+            continue
+
+        try:
+            df = pd.read_csv(
+                file,
+                dtype=str,
+                keep_default_na=False,
+                encoding="utf-8-sig"
+            )
+
+            df = prepare_differences_dataframe(
+                df,
+                keep_id=True
+            )
+
+            if len(df) >= len(best_df):
+                best_df = df.copy()
+
+        except Exception:
+            continue
+
+    return best_df
+
+
+def restore_sqlite_from_dataframe(df):
+    if df is None:
+        return
+
+    restore_df = prepare_differences_dataframe(
+        df,
+        keep_id=False
+    )
+
+    conn = get_connection()
+
+    try:
+        conn.execute("DROP TABLE IF EXISTS differences")
+        ensure_differences_table(conn)
+
+        if not restore_df.empty:
+            restore_df.to_sql(
+                "differences",
+                conn,
+                if_exists="append",
+                index=False
+            )
+
+        conn.commit()
+
+    finally:
+        conn.close()
 
 
 @st.cache_data
@@ -802,61 +956,83 @@ def save_differences_database(df):
 
     conn.commit()
 
+    try:
+        backup_df = pd.read_sql(
+            "SELECT * FROM differences",
+            conn
+        )
+
+        write_differences_csv_backups(backup_df)
+
+    except Exception as e:
+        st.warning(
+            f"SQLite е записан, но CSV backup не е обновен: {e}"
+        )
+
     conn.close()
 
 
 def load_differences_database_csv():
+    df = read_differences_csv_backup()
 
-    if os.path.exists(DIFFERENCES_DB_FILE):
+    if "id" in df.columns:
+        return df[["id"] + DIFFERENCES_COLUMNS]
 
-        df = pd.read_csv(
-            DIFFERENCES_DB_FILE,
-            dtype=str,
-            keep_default_na=False,
-            encoding="utf-8-sig"
-        )
-
-        df = clean_dataframe_as_text(df)
-
-        df = df.loc[:, ~df.columns.duplicated()].copy()
-
-        for col in DIFFERENCES_COLUMNS:
-            if col not in df.columns:
-                df[col] = ""
-
-        return df[DIFFERENCES_COLUMNS]
-
-    return pd.DataFrame(columns=DIFFERENCES_COLUMNS)
+    return df[DIFFERENCES_COLUMNS]
 
 
 def load_differences_database():
+    sqlite_df = pd.DataFrame(columns=DIFFERENCES_COLUMNS)
 
     try:
-
         conn = get_connection()
+        ensure_differences_table(conn)
 
-        df = pd.read_sql(
+        sqlite_df = pd.read_sql(
             "SELECT * FROM differences",
             conn
         )
 
         conn.close()
 
-        df = df.fillna("")
-        df = df.loc[:, ~df.columns.duplicated()].copy()
-
-        for col in DIFFERENCES_COLUMNS:
-            if col not in df.columns:
-                df[col] = ""
-
-        if "id" in df.columns:
-            return df[["id"] + DIFFERENCES_COLUMNS]
-
-        return df[DIFFERENCES_COLUMNS]
+        sqlite_df = prepare_differences_dataframe(
+            sqlite_df,
+            keep_id=True
+        )
 
     except Exception:
+        sqlite_df = pd.DataFrame(columns=DIFFERENCES_COLUMNS)
 
-        return load_differences_database_csv()
+    csv_df = read_differences_csv_backup()
+
+    if not sqlite_df.empty:
+        return sqlite_df.reset_index(drop=True)
+
+    if not csv_df.empty:
+        restore_sqlite_from_dataframe(csv_df)
+
+        try:
+            conn = get_connection()
+            ensure_differences_table(conn)
+
+            restored_df = pd.read_sql(
+                "SELECT * FROM differences",
+                conn
+            )
+
+            conn.close()
+
+            restored_df = prepare_differences_dataframe(
+                restored_df,
+                keep_id=True
+            )
+
+            return restored_df.reset_index(drop=True)
+
+        except Exception:
+            return csv_df.reset_index(drop=True)
+
+    return pd.DataFrame(columns=DIFFERENCES_COLUMNS)
 
 
 def delete_differences_by_ids(ids_to_delete):
@@ -894,6 +1070,18 @@ def delete_differences_by_ids(ids_to_delete):
     deleted_count = cursor.rowcount
 
     conn.commit()
+
+    try:
+        backup_df = pd.read_sql(
+            "SELECT * FROM differences",
+            conn
+        )
+
+        write_differences_csv_backups(backup_df)
+
+    except Exception:
+        pass
+
     conn.close()
 
     return deleted_count
@@ -1665,17 +1853,6 @@ if "page" not in st.session_state:
 if "differences_df" not in st.session_state:
     st.session_state.differences_df = load_differences_database()
 
-db_rows = load_differences_database()
-
-st.write(
-    "DATABASE ROWS:",
-    len(db_rows)
-)
-
-st.write(
-    "SESSION ROWS:",
-    len(st.session_state.differences_df)
-)
 
 if "preview_claims_df" not in st.session_state:
     st.session_state.preview_claims_df = pd.DataFrame(
@@ -1872,11 +2049,7 @@ if st.session_state.page == "Разлики":
     with f5:
         st.write("")
         st.write("")
-        save_clicked = st.button(
-            "💾 SAVE",
-            key="save_all_changes_btn",
-            use_container_width=True
-        )
+        st.info("💾 AUTO")
     filters_active = (
         search.strip() != ""
         or diff_status_filter != "Всички"
@@ -2121,66 +2294,57 @@ if st.session_state.page == "Разлики":
             st.rerun()
 
     # ==================================================
-    # SAVE LOGIC - ONLY WITH SAVE BUTTON
+    # AUTO SAVE LOGIC - EXCEL STYLE
     # ==================================================
 
     if filters_active:
-
         st.warning(
-            "Работиш във филтриран изглед. Промените НЕ се записват автоматично. Натисни 💾 SAVE, за да запишеш само видимите редактирани редове по ID."
+            "Работиш във филтриран изглед. Автоматично се записват само видимите редактирани редове по ID."
         )
-
     else:
-
         st.info(
-            "Няма активен филтър. Промените НЕ се записват автоматично. Натисни 💾 SAVE, за да запишеш."
+            "AUTO SAVE е активен. Всяка промяна в основната таблица се записва автоматично."
         )
 
-    if save_clicked:
+    base_editor_df = display_df.copy()
+    base_editor_df = base_editor_df.loc[:, ~base_editor_df.columns.duplicated()].copy()
 
-        save_df = edited_data_df.copy()
-        save_df = save_df.loc[:, ~save_df.columns.duplicated()].copy()
+    if "id" not in base_editor_df.columns:
+        base_editor_df.insert(
+            0,
+            "id",
+            ""
+        )
 
-        for col in DIFFERENCES_COLUMNS:
-            if col not in save_df.columns:
-                save_df[col] = ""
+    autosave_df = edited_data_df.copy()
+    autosave_df = autosave_df.loc[:, ~autosave_df.columns.duplicated()].copy()
 
-        if "id" not in save_df.columns:
-            save_df.insert(
-                0,
-                "id",
-                ""
-            )
+    for col in DIFFERENCES_COLUMNS:
+        if col not in autosave_df.columns:
+            autosave_df[col] = ""
 
+    if "id" not in autosave_df.columns:
+        autosave_df.insert(
+            0,
+            "id",
+            ""
+        )
+
+    base_hash = dataframe_hash(base_editor_df)
+    edited_hash = dataframe_hash(autosave_df)
+
+    if edited_hash != base_hash:
         current_db_df = load_differences_database()
         current_db_rows = len(current_db_df)
 
-        st.error(
-            f"SAVE ROWS = {len(save_df)}"
-        )
-
-        st.error(
-            f"CURRENT DB ROWS = {current_db_rows}"
-        )
-
-        # ==================================================
-        # HARD SAFETY - BLOCK EMPTY SAVE BEFORE DELETE
-        # ==================================================
-
-        if current_db_rows > 0 and len(save_df) == 0:
-
+        if current_db_rows > 0 and len(autosave_df) == 0:
             st.error(
-                "Блокиран SAVE! Таблицата за запис е празна, а базата има данни. Нищо не е изтрито и нищо не е записано."
+                "Блокиран AUTO SAVE! Видимата таблица е празна, а базата има данни. Нищо не е изтрито."
             )
-
             st.stop()
 
-        # ==================================================
-        # CONTINUE ONLY IF SAVE_DF IS SAFE
-        # ==================================================
-
         current_visible_ids = (
-            save_df["id"]
+            autosave_df["id"]
             .astype(str)
             .map(clean_text)
             .tolist()
@@ -2214,24 +2378,17 @@ if st.session_state.page == "Разлики":
             deleted_ids
         )
 
-        save_differences_database(save_df)
+        save_differences_database(autosave_df)
 
-        st.session_state.differences_df = (
-            load_differences_database()
-        )
+        st.session_state.differences_df = load_differences_database()
 
         if deleted_count > 0:
             st.success(
-                f"Изтрити редове: {deleted_count}"
-            )
-
-        if filters_active:
-            st.success(
-                f"Записани са видимите редове от филтрирания изглед: {len(save_df)}"
+                f"AUTO SAVE: изтрити редове: {deleted_count}"
             )
         else:
             st.success(
-                f"Записани са редове: {len(save_df)}"
+                f"AUTO SAVE: записани редове: {len(autosave_df)}"
             )
 
         st.rerun()
@@ -2735,6 +2892,33 @@ elif st.session_state.page == "Админ":
     )
 
     st.subheader("💾 Backup на Разлики")
+    backup_check_df = load_differences_database()
+    csv_check_df = read_differences_csv_backup()
+
+    bkp1, bkp2, bkp3 = st.columns(3)
+
+    with bkp1:
+        st.metric(
+            "Редове в базата",
+            len(backup_check_df)
+        )
+
+    with bkp2:
+        st.metric(
+            "CSV backup редове",
+            len(csv_check_df)
+        )
+
+    with bkp3:
+        st.metric(
+            "SQLite файл",
+            "Да" if os.path.exists(DB_FILE) else "Не"
+        )
+
+    st.caption(
+        f"SQLite: {DB_FILE} | CSV: {DIFFERENCES_DB_FILE} | Backup: {DIFFERENCES_BACKUP_FILE}"
+    )
+
 
     backup_excel = io.BytesIO()
 
@@ -2916,6 +3100,18 @@ elif st.session_state.page == "Админ":
                 )
 
                 conn.commit()
+
+                try:
+                    backup_df = pd.read_sql(
+                        "SELECT * FROM differences",
+                        conn
+                    )
+
+                    write_differences_csv_backups(backup_df)
+
+                except Exception:
+                    pass
+
                 conn.close()
 
                 st.session_state.differences_df = load_differences_database()
