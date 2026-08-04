@@ -2198,9 +2198,22 @@ if st.session_state.page == "Разлики":
             accounting_rows = accounting_rows[
                 accounting_cols
             ].copy()
-
-            accounting_rows["Тип операция"] = "Прием"
-
+            
+            diff_num = pd.to_numeric(
+                accounting_rows["Difference"]
+                .astype(str)
+                .str.replace(",", ".", regex=False),
+                errors="coerce"
+            ).fillna(0)
+            
+            accounting_rows["Тип операция"] = diff_num.apply(
+                lambda x: (
+                    "B01-NOT-DELIV-DIRECT"
+                    if x < 0
+                    else "Прием"
+                )
+            )
+            
             st.session_state.accounting_queue = pd.concat(
                 [
                     st.session_state.accounting_queue,
