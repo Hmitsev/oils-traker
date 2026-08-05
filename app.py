@@ -582,7 +582,7 @@ def load_cross_reference_lookup():
             (df["Cross-Reference No."].astype(str).str.strip() != "")
         ]
 
-                cross_lookup.update(
+        cross_lookup.update(
             dict(
                 zip(
                     df["Item No."],
@@ -591,11 +591,6 @@ def load_cross_reference_lookup():
             )
         )
 
-        if "G0K3NH" in cross_lookup:
-            st.write(
-                "G0K3NH FOUND:",
-                cross_lookup["G0K3NH"]
-            )
 
     return cross_lookup
 
