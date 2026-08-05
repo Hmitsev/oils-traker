@@ -1876,6 +1876,56 @@ def to_tsv(df):
 
     return df.to_csv(index=False, sep="\t")
 # ======================================================
+# LOGIN
+# ======================================================
+
+if "logged_in" not in st.session_state:
+    st.session_state.logged_in = False
+
+if not st.session_state.logged_in:
+
+    st.markdown("<br><br><br>", unsafe_allow_html=True)
+
+    c1, c2, c3 = st.columns([2,1,2])
+
+    with c2:
+
+        st.markdown(
+            """
+            <div style="
+                background: rgba(255,255,255,0.92);
+                padding:30px;
+                border:3px solid black;
+                border-radius:8px;
+            ">
+            <h2 style="text-align:center;">
+            DIFFERENCES PORTAL
+            </h2>
+            </div>
+            """,
+            unsafe_allow_html=True
+        )
+
+        username = st.text_input("User Name")
+        password = st.text_input(
+            "Password",
+            type="password"
+        )
+
+        if st.button("🔑 ВХОД"):
+
+            if (
+                username == "differences"
+                and password == "differences2026"
+            ):
+                st.session_state.logged_in = True
+                st.rerun()
+
+            else:
+                st.error("Грешен потребител или парола.")
+
+    st.stop()
+# ======================================================
 # STATE
 # ======================================================
 
