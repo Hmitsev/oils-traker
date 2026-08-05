@@ -582,7 +582,7 @@ def load_cross_reference_lookup():
             (df["Cross-Reference No."].astype(str).str.strip() != "")
         ]
 
-        cross_lookup.update(
+                cross_lookup.update(
             dict(
                 zip(
                     df["Item No."],
