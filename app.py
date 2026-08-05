@@ -286,12 +286,7 @@ if not st.session_state.logged_in:
                     DIFFERENCES PORTAL
                 </h1>
 
-                <p style="
-                    color:#333;
-                    font-size:16px;
-                ">
-                    INTER CARS BULGARIA
-                </p>
+                
             </div>
             """,
             unsafe_allow_html=True
