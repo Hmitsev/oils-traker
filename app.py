@@ -794,6 +794,28 @@ def save_differences_database(df):
     df = df.copy()
 
     df = df.loc[:, ~df.columns.duplicated()].copy()
+    # ==========================================
+    # ЗАЩИТА СРЕЩУ ЗАНУЛЯВАНЕ НА БАЗАТА
+    # ==========================================
+
+    try:
+        current_db = load_differences_database()
+
+        current_rows = len(current_db)
+        new_rows = len(df)
+
+        if current_rows >= MIN_SAFE_ROWS and new_rows < MIN_SAFE_ROWS:
+            st.error(
+                f"🚨 БЛОКИРАН ЗАПИС! "
+                f"В базата има {current_rows} реда, "
+                f"а се опитваш да запишеш само {new_rows}."
+            )
+            return
+
+    except Exception as e:
+        st.warning(
+            f"Проверката за безопасност не успя: {e}"
+        )
 
     conn = get_connection()
     cursor = conn.cursor()
