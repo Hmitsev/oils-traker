@@ -590,6 +590,11 @@ def load_cross_reference_lookup():
                 )
             )
         )
+        if "G0K3NH" in cross_lookup:
+        st.write(
+            "G0K3NH FOUND:",
+            cross_lookup["G0K3NH"]
+        )
 
     return cross_lookup
 
