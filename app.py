@@ -1876,7 +1876,7 @@ def to_tsv(df):
 
     return df.to_csv(index=False, sep="\t")
 # ======================================================
-# LOGIN
+# LOGIN SCREEN
 # ======================================================
 
 if "logged_in" not in st.session_state:
@@ -1884,45 +1884,70 @@ if "logged_in" not in st.session_state:
 
 if not st.session_state.logged_in:
 
-    st.markdown("<br><br><br>", unsafe_allow_html=True)
+    st.markdown("<br><br>", unsafe_allow_html=True)
 
-    c1, c2, c3 = st.columns([2,1,2])
+    left, center, right = st.columns([2, 1.2, 2])
 
-    with c2:
+    with center:
 
         st.markdown(
             """
             <div style="
                 background: rgba(255,255,255,0.92);
-                padding:30px;
-                border:3px solid black;
-                border-radius:8px;
+                padding: 25px;
+                border: 3px solid #111;
+                text-align: center;
+                margin-top: 50px;
             ">
-            <h2 style="text-align:center;">
-            DIFFERENCES PORTAL
-            </h2>
+                <h1 style="
+                    color:#6b0000;
+                    margin-bottom:10px;
+                ">
+                    DIFFERENCES PORTAL
+                </h1>
+
+                <p style="
+                    color:#333;
+                    font-size:16px;
+                ">
+                    INTER CARS BULGARIA
+                </p>
             </div>
             """,
             unsafe_allow_html=True
         )
 
-        username = st.text_input("User Name")
-        password = st.text_input(
-            "Password",
-            type="password"
+        st.write("")
+
+        username = st.text_input(
+            "User Name",
+            key="login_username"
         )
 
-        if st.button("🔑 ВХОД"):
+        password = st.text_input(
+            "Password",
+            type="password",
+            key="login_password"
+        )
+
+        if st.button(
+            "🔐 ВХОД",
+            use_container_width=True
+        ):
 
             if (
-                username == "differences"
+                username.strip().lower() == "differences"
                 and password == "differences2026"
             ):
+
                 st.session_state.logged_in = True
                 st.rerun()
 
             else:
-                st.error("Грешен потребител или парола.")
+
+                st.error(
+                    "Грешен потребител или парола."
+                )
 
     st.stop()
 # ======================================================
