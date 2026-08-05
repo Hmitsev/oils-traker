@@ -258,7 +258,7 @@ hr {{
 # LOGIN SCREEN
 # ======================================================
 
-  if "logged_in" not in st.session_state:
+if "logged_in" not in st.session_state:
     st.session_state.logged_in = False
 st.error(f"LOGIN STATE = {st.session_state.logged_in}")    
 
