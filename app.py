@@ -373,7 +373,17 @@ def prepare_differences_dataframe(df, keep_id=True):
     return df
 
 
+# Минимален безопасен брой редове
+MIN_SAFE_ROWS = 50
+
 def write_differences_csv_backups(df):
+
+    if df is None or len(df) < MIN_SAFE_ROWS:
+        st.error(
+            f"🚨 Блокиран backup! Опит за запис на само {len(df) if df is not None else 0} реда."
+        )
+        return
+
     backup_df = prepare_differences_dataframe(
         df,
         keep_id=True
