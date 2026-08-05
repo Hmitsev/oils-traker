@@ -255,81 +255,12 @@ hr {{
     unsafe_allow_html=True
 )
 # ======================================================
-# LOGIN SCREEN
+# LOGIN SCREEN TEST
 # ======================================================
 
-if "logged_in" not in st.session_state:
-    st.session_state.logged_in = False
-st.error(f"LOGIN STATE = {st.session_state.logged_in}")    
+st.error("LOGIN TEST")
 
-if not st.session_state.logged_in:
-
-    st.markdown("<br><br>", unsafe_allow_html=True)
-
-    left, center, right = st.columns([2, 1.2, 2])
-
-    with center:
-
-        st.markdown(
-            """
-            <div style="
-                background: rgba(255,255,255,0.92);
-                padding: 25px;
-                border: 3px solid #111;
-                text-align: center;
-                margin-top: 50px;
-            ">
-                <h1 style="
-                    color:#6b0000;
-                    margin-bottom:10px;
-                ">
-                    DIFFERENCES PORTAL
-                </h1>
-
-                <p style="
-                    color:#333;
-                    font-size:16px;
-                ">
-                    INTER CARS BULGARIA
-                </p>
-            </div>
-            """,
-            unsafe_allow_html=True
-        )
-
-        st.write("")
-
-        username = st.text_input(
-            "User Name",
-            key="login_username"
-        )
-
-        password = st.text_input(
-            "Password",
-            type="password",
-            key="login_password"
-        )
-
-        if st.button(
-            "🔐 ВХОД",
-            use_container_width=True
-        ):
-
-            if (
-                username.strip().lower() == "differences"
-                and password == "differences2026"
-            ):
-
-                st.session_state.logged_in = True
-                st.rerun()
-
-            else:
-
-                st.error(
-                    "Грешен потребител или парола."
-                )
-
-    st.stop()
+st.stop()
 # ======================================================
 # HELPERS
 # ======================================================
