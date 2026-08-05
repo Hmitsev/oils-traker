@@ -260,7 +260,7 @@ hr {{
 
 if "logged_in" not in st.session_state:
     st.session_state.logged_in = False
-    st.error(f"LOGIN STATE = {st.session_state.logged_in}")    
+st.error(f"LOGIN STATE = {st.session_state.logged_in}")    
 
 if not st.session_state.logged_in:
 
