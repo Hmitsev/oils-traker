@@ -15,7 +15,7 @@ import csv
 # APP CONFIG
 # ======================================================
 
-.st.set_page_config(
+st.set_page_config(
     page_title="Differences Portal Inter Cars",
     page_icon="📦",
     layout="wide",
@@ -258,7 +258,7 @@ hr {{
 # LOGIN SCREEN
 # ======================================================
 
-if "logged_in" not in st.session_state:
+  if "logged_in" not in st.session_state:
     st.session_state.logged_in = False
 st.error(f"LOGIN STATE = {st.session_state.logged_in}")    
 
