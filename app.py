@@ -374,7 +374,7 @@ def prepare_differences_dataframe(df, keep_id=True):
 
 
 # Минимален безопасен брой редове
-MIN_SAFE_ROWS = 50
+MIN_SAFE_ROWS = 20
 
 def write_differences_csv_backups(df):
 
