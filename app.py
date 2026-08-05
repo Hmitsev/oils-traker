@@ -15,7 +15,7 @@ import csv
 # APP CONFIG
 # ======================================================
 
-st.set_page_config(
+.st.set_page_config(
     page_title="Differences Portal Inter Cars",
     page_icon="📦",
     layout="wide",
