@@ -2128,48 +2128,48 @@ if st.session_state.page == "Разлики":
     # Vendor опциите се формират само от редовете в избрания Diff Status.
     vendor_source_df = differences_df.copy()
 
-if diff_status_filter != "Всички":
-    vendor_source_df = vendor_source_df[
-        vendor_source_df["Diff Status"]
-        .fillna("")
-        .astype(str)
-        .str.strip()
-        .eq(diff_status_filter)
-    ]
-
-if central_status_filter != "Всички":
-    vendor_source_df = vendor_source_df[
-        vendor_source_df["СТАТУС - Попълва се от централата!"]
-        .fillna("")
-        .astype(str)
-        .str.strip()
-        .eq(central_status_filter)
-    ]
-
-    # Ако старо избран Vendor вече не е наличен след промяна на Diff Status,
-    # връщаме Vendor филтъра на "Всички" преди създаване на widget-а.
-    current_vendor_filter = st.session_state.get("filter_vendor_no", "Всички")
-    if current_vendor_filter not in (["Всички"] + vendor_values):
-        st.session_state["filter_vendor_no"] = "Всички"
-
-    with f2:
-        vendor_filter = st.selectbox(
-            "🏢 Vendor No",
-            ["Всички"] + vendor_values,
-            key="filter_vendor_no"
+    if diff_status_filter != "Всички":
+        vendor_source_df = vendor_source_df[
+            vendor_source_df["Diff Status"]
+            .fillna("")
+            .astype(str)
+            .str.strip()
+            .eq(diff_status_filter)
+        ]
+    
+    if central_status_filter != "Всички":
+        vendor_source_df = vendor_source_df[
+            vendor_source_df["СТАТУС - Попълва се от централата!"]
+            .fillna("")
+            .astype(str)
+            .str.strip()
+            .eq(central_status_filter)
+        ]
+    
+        # Ако старо избран Vendor вече не е наличен след промяна на Diff Status,
+        # връщаме Vendor филтъра на "Всички" преди създаване на widget-а.
+        current_vendor_filter = st.session_state.get("filter_vendor_no", "Всички")
+        if current_vendor_filter not in (["Всички"] + vendor_values):
+            st.session_state["filter_vendor_no"] = "Всички"
+    
+        with f2:
+            vendor_filter = st.selectbox(
+                "🏢 Vendor No",
+                ["Всички"] + vendor_values,
+                key="filter_vendor_no"
+            )
+    
+        central_status_values = (
+            differences_df["СТАТУС - Попълва се от централата!"]
+            .fillna("")
+            .astype(str)
+            .str.strip()
         )
-
-    central_status_values = (
-        differences_df["СТАТУС - Попълва се от централата!"]
-        .fillna("")
-        .astype(str)
-        .str.strip()
-    )
-    central_status_values = sorted(
-        value
-        for value in central_status_values.unique().tolist()
-        if value
-    )
+        central_status_values = sorted(
+            value
+            for value in central_status_values.unique().tolist()
+            if value
+        )
 
     with f3:
         central_status_filter = st.selectbox(
