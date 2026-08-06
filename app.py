@@ -2235,218 +2235,218 @@ with f2:
     # MAIN DATA EDITOR WITH ROW SELECT
     # ==================================================
     
-    display_df = view_df.copy()
-    display_df = display_df.loc[:, ~display_df.columns.duplicated()].copy()
-    
-    if "id" not in display_df.columns:
-        display_df.insert(
-            0,
-            "id",
-            ""
-        )
-    
-    original_visible_ids = (
-        display_df["id"]
-        .astype(str)
-        .map(clean_text)
-        .tolist()
-    )
-    
-    display_df_for_editor = display_df.copy()
-    
-    if "✅ Избор" not in display_df_for_editor.columns:
-        display_df_for_editor.insert(
-            0,
-            "✅ Избор",
-            False
-        )
-    
-    edited_df = st.data_editor(
-        display_df_for_editor,
-        use_container_width=True,
-        hide_index=True,
-        num_rows="dynamic",
-        disabled=["id"],
-        column_config={
-            "✅ Избор": st.column_config.CheckboxColumn(
-                "✅ Избор",
-                required=False
-            ),
-            "id": st.column_config.TextColumn(
+        display_df = view_df.copy()
+        display_df = display_df.loc[:, ~display_df.columns.duplicated()].copy()
+        
+        if "id" not in display_df.columns:
+            display_df.insert(
+                0,
                 "id",
-                disabled=True
-            ),
-            "СТАТУС - Попълва се от централата!": st.column_config.SelectboxColumn(
-                "СТАТУС - Попълва се от централата!",
-                options=STATUS_OPTIONS,
-                required=False,
+                ""
             )
-        },
-        key="differences_editor"
-    )
-    
-    edited_df = edited_df.loc[:, ~edited_df.columns.duplicated()].copy()
-    
-    if "id" not in edited_df.columns:
-        edited_df.insert(
-            0,
-            "id",
-            ""
+        
+        original_visible_ids = (
+            display_df["id"]
+            .astype(str)
+            .map(clean_text)
+            .tolist()
         )
+        
+        display_df_for_editor = display_df.copy()
+        
+        if "✅ Избор" not in display_df_for_editor.columns:
+            display_df_for_editor.insert(
+                0,
+                "✅ Избор",
+                False
+            )
+        
+        edited_df = st.data_editor(
+            display_df_for_editor,
+            use_container_width=True,
+            hide_index=True,
+            num_rows="dynamic",
+            disabled=["id"],
+            column_config={
+                "✅ Избор": st.column_config.CheckboxColumn(
+                    "✅ Избор",
+                    required=False
+                ),
+                "id": st.column_config.TextColumn(
+                    "id",
+                    disabled=True
+                ),
+                "СТАТУС - Попълва се от централата!": st.column_config.SelectboxColumn(
+                    "СТАТУС - Попълва се от централата!",
+                    options=STATUS_OPTIONS,
+                    required=False,
+                )
+            },
+            key="differences_editor"
+        )
+        
+        edited_df = edited_df.loc[:, ~edited_df.columns.duplicated()].copy()
+        
+        if "id" not in edited_df.columns:
+            edited_df.insert(
+                0,
+                "id",
+                ""
+            )
+        
+        selected_for_accounting = edited_df[
+            edited_df["✅ Избор"] == True
+        ].copy()
+        
+        edited_data_df = edited_df.drop(
+            columns=["✅ Избор"],
+            errors="ignore"
+        ).copy()
+        
+        edited_data_df = edited_data_df.loc[
+            :,
+            ~edited_data_df.columns.duplicated()
+        ].copy()
     
-    selected_for_accounting = edited_df[
-        edited_df["✅ Избор"] == True
-    ].copy()
+    # ==================================================
+    # COPY SELECTED ROWS TO ACCOUNTING
+    # ==================================================
     
-    edited_data_df = edited_df.drop(
-        columns=["✅ Избор"],
-        errors="ignore"
-    ).copy()
+    if st.button("📋 Копирай избраните към Счетоводство"):
     
-    edited_data_df = edited_data_df.loc[
-        :,
-        ~edited_data_df.columns.duplicated()
-    ].copy()
-
-# ==================================================
-# COPY SELECTED ROWS TO ACCOUNTING
-# ==================================================
-
-if st.button("📋 Копирай избраните към Счетоводство"):
-
-    if selected_for_accounting.empty:
-    
-    st.warning(
-    "Няма маркирани редове за копиране към Счетоводство."
-    )
-    
-    else:
-    
-    accounting_cols = [
-    "Вътрешен номер",
-    "Активен номер",
-    "Difference",
-    "№ документа за разлики",
-    "Дата на обработка на докумнет",
-    "Допълнителен коментар"
-    ]
-    
-    accounting_rows = selected_for_accounting.copy()
-    
-    for col in accounting_cols:
-    if col not in accounting_rows.columns:
-    accounting_rows[col] = ""
-    
-    accounting_rows = accounting_rows[
-    accounting_cols
-    ].copy()
-    
-    diff_num = pd.to_numeric(
-    accounting_rows["Difference"]
-    .astype(str)
-    .str.replace(",", ".", regex=False),
-    errors="coerce"
-    ).fillna(0)
-    
-    accounting_rows["Тип операция"] = diff_num.apply(
-    lambda x: (
-    "B01-NOT-DELIV-DIRECT"
-    if x < 0
-    else "Прием"
-    )
-    )
-    
-    st.session_state.accounting_queue = pd.concat(
-    [
-    st.session_state.accounting_queue,
-    accounting_rows
-    ],
-    ignore_index=True
-    )
-    
-    st.session_state.accounting_queue = clean_dataframe_as_text(
-    st.session_state.accounting_queue
-    )
-    
-    st.success(
-    f"Копирани редове към Счетоводство: {len(accounting_rows)}"
-    )
-    
-    st.rerun()
-    
-    if st.button("📦 Копирай избраните към Доставчик"):
-    
-    if selected_for_accounting.empty:
-    
-    st.warning(
-    "Няма маркирани редове за копиране към Доставчик."
-    )
-    
-    else:
-    
-    supplier_export = pd.DataFrame()
-    
-    supplier_export["Supplier"] = (
-    selected_for_accounting["Доставчик"]
-    )
-    
-    supplier_export["Delivery"] = (
-    selected_for_accounting["Delivery No"]
-    )
-    
-    supplier_export["Invoice No."] = (
-    selected_for_accounting["Invoice No"]
-    )
-    
-    supplier_export["Inv.date"] = (
-    selected_for_accounting["Invoice Date"]
-    )
-    
-    supplier_export["Ref. Number SUPPLIER"] = (
-    selected_for_accounting["Ref. Number SUPPLIER"]
-    )
-    
-    supplier_export["QTY invoiced"] = (
-    selected_for_accounting["QTY"]
-    )
-    
-    supplier_export["QTY delivered"] = (
-    selected_for_accounting["Received QTY"]
-    )
-    
-    supplier_export["Difference"] = (
-    selected_for_accounting["Difference"]
-    )
-    
-    diff_num = pd.to_numeric(
-    supplier_export["Difference"],
-    errors="coerce"
-    ).fillna(0)
-    
-    supplier_export["Type of Difference"] = diff_num.apply(
-    lambda x:
-    "short shipment"
-    if x < 0
-    else "surplus"
-    if x > 0
-    else ""
-    )
-    
-    supplier_export["remarks"] = ""
-    
-    st.session_state.supplier_queue = pd.concat(
-    [
-    st.session_state.supplier_queue,
-    supplier_export
-    ],
-    ignore_index=True
-    )
-    
-    st.success(
-    f"Копирани редове към Доставчик: {len(supplier_export)}"
-    )
-    
-    st.rerun()
+        if selected_for_accounting.empty:
+        
+        st.warning(
+        "Няма маркирани редове за копиране към Счетоводство."
+        )
+        
+        else:
+        
+        accounting_cols = [
+        "Вътрешен номер",
+        "Активен номер",
+        "Difference",
+        "№ документа за разлики",
+        "Дата на обработка на докумнет",
+        "Допълнителен коментар"
+        ]
+        
+        accounting_rows = selected_for_accounting.copy()
+        
+        for col in accounting_cols:
+        if col not in accounting_rows.columns:
+        accounting_rows[col] = ""
+        
+        accounting_rows = accounting_rows[
+        accounting_cols
+        ].copy()
+        
+        diff_num = pd.to_numeric(
+        accounting_rows["Difference"]
+        .astype(str)
+        .str.replace(",", ".", regex=False),
+        errors="coerce"
+        ).fillna(0)
+        
+        accounting_rows["Тип операция"] = diff_num.apply(
+        lambda x: (
+        "B01-NOT-DELIV-DIRECT"
+        if x < 0
+        else "Прием"
+        )
+        )
+        
+        st.session_state.accounting_queue = pd.concat(
+        [
+        st.session_state.accounting_queue,
+        accounting_rows
+        ],
+        ignore_index=True
+        )
+        
+        st.session_state.accounting_queue = clean_dataframe_as_text(
+        st.session_state.accounting_queue
+        )
+        
+        st.success(
+        f"Копирани редове към Счетоводство: {len(accounting_rows)}"
+        )
+        
+        st.rerun()
+        
+        if st.button("📦 Копирай избраните към Доставчик"):
+        
+        if selected_for_accounting.empty:
+        
+        st.warning(
+        "Няма маркирани редове за копиране към Доставчик."
+        )
+        
+        else:
+        
+        supplier_export = pd.DataFrame()
+        
+        supplier_export["Supplier"] = (
+        selected_for_accounting["Доставчик"]
+        )
+        
+        supplier_export["Delivery"] = (
+        selected_for_accounting["Delivery No"]
+        )
+        
+        supplier_export["Invoice No."] = (
+        selected_for_accounting["Invoice No"]
+        )
+        
+        supplier_export["Inv.date"] = (
+        selected_for_accounting["Invoice Date"]
+        )
+        
+        supplier_export["Ref. Number SUPPLIER"] = (
+        selected_for_accounting["Ref. Number SUPPLIER"]
+        )
+        
+        supplier_export["QTY invoiced"] = (
+        selected_for_accounting["QTY"]
+        )
+        
+        supplier_export["QTY delivered"] = (
+        selected_for_accounting["Received QTY"]
+        )
+        
+        supplier_export["Difference"] = (
+        selected_for_accounting["Difference"]
+        )
+        
+        diff_num = pd.to_numeric(
+        supplier_export["Difference"],
+        errors="coerce"
+        ).fillna(0)
+        
+        supplier_export["Type of Difference"] = diff_num.apply(
+        lambda x:
+        "short shipment"
+        if x < 0
+        else "surplus"
+        if x > 0
+        else ""
+        )
+        
+        supplier_export["remarks"] = ""
+        
+        st.session_state.supplier_queue = pd.concat(
+        [
+        st.session_state.supplier_queue,
+        supplier_export
+        ],
+        ignore_index=True
+        )
+        
+        st.success(
+        f"Копирани редове към Доставчик: {len(supplier_export)}"
+        )
+        
+        st.rerun()
     # ==================================================
     # AUTO SAVE LOGIC - EXCEL STYLE
     # ==================================================
