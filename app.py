@@ -2112,7 +2112,7 @@ if st.session_state.page == "Разлики":
     # ==================================================
     # FILTERS
     # ==================================================
-    f1, f2, f3, f4, f5 = st.columns([3, 3, 3, 1, 1])
+    f1, f2, f3, f4, f5 = st.columns([2, 2, 2, 0.5, 0.5])
 
     with f1:
         diff_status_filter = st.selectbox(
