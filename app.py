@@ -2133,7 +2133,7 @@ if st.session_state.page == "Разлики":
         vendor_filter = st.selectbox(
             "🏢 Vendor No",
             ["Всички"] + sorted(
-                differences_df["Vendor No"]
+                vendor_source_df["Vendor No"]
                 .fillna("")
                 .astype(str)
                 .unique()
@@ -2154,6 +2154,21 @@ if st.session_state.page == "Разлики":
             ),
             key="filter_central_status"
         )
+    # ==========================================
+    # CASCADE FILTER SOURCE FOR VENDOR
+    # ==========================================
+    vendor_source_df = differences_df.copy()
+    
+    if diff_status_filter != "Всички":
+        vendor_source_df = vendor_source_df[
+            vendor_source_df["Diff Status"] == diff_status_filter
+        ]
+    
+    if central_status_filter != "Всички":
+        vendor_source_df = vendor_source_df[
+            vendor_source_df["СТАТУС - Попълва се от централата!"]
+            == central_status_filter
+        ]
 
     with f4:
         st.write("")
