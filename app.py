@@ -2110,7 +2110,7 @@ if st.session_state.page == "Разлики":
         st.session_state["filter_central_status"] = "Всички"
 
     # ==================================================
-    # FILTERS / SAVE BUTTONS
+    # FILTERS
     # ==================================================
     f1, f2, f3, f4, f5 = st.columns([3, 3, 3, 1, 1])
 
@@ -2127,9 +2127,6 @@ if st.session_state.page == "Разлики":
             key="filter_diff_status"
         )
 
-    # ==========================================
-    # CASCADE FILTER SOURCE FOR VENDOR
-    # ==========================================
     vendor_source_df = differences_df.copy()
 
     if diff_status_filter != "Всички":
@@ -2185,37 +2182,37 @@ if st.session_state.page == "Разлики":
         or central_status_filter != "Всички"
     )
 
-# ==================================================
-# APPLY FILTERS
-# ==================================================
+    # ==================================================
+    # APPLY FILTERS
+    # ==================================================
 
-if diff_status_filter != "Всички":
-    view_df = view_df[
-        view_df["Diff Status"] == diff_status_filter
-    ]
+    if diff_status_filter != "Всички":
+        view_df = view_df[
+            view_df["Diff Status"] == diff_status_filter
+        ]
 
-if vendor_filter != "Всички":
-    view_df = view_df[
-        view_df["Vendor No"] == vendor_filter
-    ]
+    if vendor_filter != "Всички":
+        view_df = view_df[
+            view_df["Vendor No"] == vendor_filter
+        ]
 
-if central_status_filter != "Всички":
-    view_df = view_df[
-        view_df["СТАТУС - Попълва се от централата!"] == central_status_filter
-    ]
+    if central_status_filter != "Всички":
+        view_df = view_df[
+            view_df["СТАТУС - Попълва се от централата!"] == central_status_filter
+        ]
 
-if search.strip():
-    search_value = search.strip().lower()
+    if search.strip():
+        search_value = search.strip().lower()
 
-    mask = view_df.apply(
-        lambda row: row.astype(str)
-        .str.lower()
-        .str.contains(search_value, na=False)
-        .any(),
-        axis=1
-    )
+        mask = view_df.apply(
+            lambda row: row.astype(str)
+            .str.lower()
+            .str.contains(search_value, na=False)
+            .any(),
+            axis=1
+        )
 
-    view_df = view_df[mask]
+        view_df = view_df[mask]
 
 # ==================================================
 # MAIN DATA EDITOR WITH ROW SELECT
