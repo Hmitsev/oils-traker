@@ -966,9 +966,12 @@ def save_differences_database(df):
     has_id = "id" in df.columns
     
     if df.empty:
+
+        st.error(
+            "🚨 SAVE СПРЯН - получен е празен DataFrame!"
+        )
     
         conn.close()
-    
         return
 
     for _, row in df.iterrows():
@@ -2495,6 +2498,10 @@ if st.session_state.page == "Разлики":
         deleted_count = delete_differences_by_ids(
             deleted_ids
         )
+        st.info(
+            f"AUTOSAVE -> {len(autosave_df)} реда"
+        )
+              
 
         save_differences_database(autosave_df)
 
