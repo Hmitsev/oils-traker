@@ -2098,9 +2098,9 @@ if st.session_state.page == "Разлики":
         key="main_search"
     )
 
-    view_df = differences_df.copy()
+        view_df = differences_df.copy()
 
-        # ==================================================
+    # ==================================================
     # CLEAR FILTER CALLBACK
     # ==================================================
 
