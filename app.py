@@ -2098,12 +2098,11 @@ if st.session_state.page == "Разлики":
         key="main_search"
     )
 
-        view_df = differences_df.copy()
+    view_df = differences_df.copy()
 
     # ==================================================
     # CLEAR FILTER CALLBACK
     # ==================================================
-
     def clear_difference_filters():
         st.session_state["main_search"] = ""
         st.session_state["filter_diff_status"] = "Всички"
@@ -2113,7 +2112,6 @@ if st.session_state.page == "Разлики":
     # ==================================================
     # FILTERS / SAVE BUTTONS
     # ==================================================
-
     f1, f2, f3, f4, f5 = st.columns([3, 3, 3, 1, 1])
 
     with f1:
@@ -2132,7 +2130,6 @@ if st.session_state.page == "Разлики":
     # ==========================================
     # CASCADE FILTER SOURCE FOR VENDOR
     # ==========================================
-
     vendor_source_df = differences_df.copy()
 
     if diff_status_filter != "Всички":
