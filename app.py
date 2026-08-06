@@ -2214,82 +2214,82 @@ if st.session_state.page == "Разлики":
 
         view_df = view_df[mask]
 
-# ==================================================
-# MAIN DATA EDITOR WITH ROW SELECT
-# ==================================================
-
-display_df = view_df.copy()
-display_df = display_df.loc[:, ~display_df.columns.duplicated()].copy()
-
-if "id" not in display_df.columns:
-    display_df.insert(
-        0,
-        "id",
-        ""
-    )
-
-original_visible_ids = (
-    display_df["id"]
-    .astype(str)
-    .map(clean_text)
-    .tolist()
-)
-
-display_df_for_editor = display_df.copy()
-
-if "✅ Избор" not in display_df_for_editor.columns:
-    display_df_for_editor.insert(
-        0,
-        "✅ Избор",
-        False
-    )
-
-edited_df = st.data_editor(
-    display_df_for_editor,
-    use_container_width=True,
-    hide_index=True,
-    num_rows="dynamic",
-    disabled=["id"],
-    column_config={
-        "✅ Избор": st.column_config.CheckboxColumn(
-            "✅ Избор",
-            required=False
-        ),
-        "id": st.column_config.TextColumn(
+    # ==================================================
+    # MAIN DATA EDITOR WITH ROW SELECT
+    # ==================================================
+    
+    display_df = view_df.copy()
+    display_df = display_df.loc[:, ~display_df.columns.duplicated()].copy()
+    
+    if "id" not in display_df.columns:
+        display_df.insert(
+            0,
             "id",
-            disabled=True
-        ),
-        "СТАТУС - Попълва се от централата!": st.column_config.SelectboxColumn(
-            "СТАТУС - Попълва се от централата!",
-            options=STATUS_OPTIONS,
-            required=False,
+            ""
         )
-    },
-    key="differences_editor"
-)
-
-edited_df = edited_df.loc[:, ~edited_df.columns.duplicated()].copy()
-
-if "id" not in edited_df.columns:
-    edited_df.insert(
-        0,
-        "id",
-        ""
+    
+    original_visible_ids = (
+        display_df["id"]
+        .astype(str)
+        .map(clean_text)
+        .tolist()
     )
-
-selected_for_accounting = edited_df[
-    edited_df["✅ Избор"] == True
-].copy()
-
-edited_data_df = edited_df.drop(
-    columns=["✅ Избор"],
-    errors="ignore"
-).copy()
-
-edited_data_df = edited_data_df.loc[
-    :,
-    ~edited_data_df.columns.duplicated()
-].copy()
+    
+    display_df_for_editor = display_df.copy()
+    
+    if "✅ Избор" not in display_df_for_editor.columns:
+        display_df_for_editor.insert(
+            0,
+            "✅ Избор",
+            False
+        )
+    
+    edited_df = st.data_editor(
+        display_df_for_editor,
+        use_container_width=True,
+        hide_index=True,
+        num_rows="dynamic",
+        disabled=["id"],
+        column_config={
+            "✅ Избор": st.column_config.CheckboxColumn(
+                "✅ Избор",
+                required=False
+            ),
+            "id": st.column_config.TextColumn(
+                "id",
+                disabled=True
+            ),
+            "СТАТУС - Попълва се от централата!": st.column_config.SelectboxColumn(
+                "СТАТУС - Попълва се от централата!",
+                options=STATUS_OPTIONS,
+                required=False,
+            )
+        },
+        key="differences_editor"
+    )
+    
+    edited_df = edited_df.loc[:, ~edited_df.columns.duplicated()].copy()
+    
+    if "id" not in edited_df.columns:
+        edited_df.insert(
+            0,
+            "id",
+            ""
+        )
+    
+    selected_for_accounting = edited_df[
+        edited_df["✅ Избор"] == True
+    ].copy()
+    
+    edited_data_df = edited_df.drop(
+        columns=["✅ Избор"],
+        errors="ignore"
+    ).copy()
+    
+    edited_data_df = edited_data_df.loc[
+        :,
+        ~edited_data_df.columns.duplicated()
+    ].copy()
 
 # ==================================================
 # COPY SELECTED ROWS TO ACCOUNTING
