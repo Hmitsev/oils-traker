@@ -2187,7 +2187,8 @@ filters_active = (
     or vendor_filter != "Всички"
     or central_status_filter != "Всички"
 )
-    # ==================================================
+
+# ==================================================
 # APPLY FILTERS
 # ==================================================
 
@@ -2219,35 +2220,35 @@ if search.strip():
 
     view_df = view_df[mask]
 
-    # ==================================================
-    # MAIN DATA EDITOR WITH ROW SELECT
-    # ==================================================
+# ==================================================
+# MAIN DATA EDITOR WITH ROW SELECT
+# ==================================================
 
-    display_df = view_df.copy()
-    display_df = display_df.loc[:, ~display_df.columns.duplicated()].copy()
+display_df = view_df.copy()
+display_df = display_df.loc[:, ~display_df.columns.duplicated()].copy()
 
-    if "id" not in display_df.columns:
-        display_df.insert(
-            0,
-            "id",
-            ""
-        )
-
-    original_visible_ids = (
-        display_df["id"]
-        .astype(str)
-        .map(clean_text)
-        .tolist()
+if "id" not in display_df.columns:
+    display_df.insert(
+        0,
+        "id",
+        ""
     )
 
-    display_df_for_editor = display_df.copy()
+original_visible_ids = (
+    display_df["id"]
+    .astype(str)
+    .map(clean_text)
+    .tolist()
+)
 
-    if "✅ Избор" not in display_df_for_editor.columns:
-        display_df_for_editor.insert(
-            0,
-            "✅ Избор",
-            False
-        )
+display_df_for_editor = display_df.copy()
+
+if "✅ Избор" not in display_df_for_editor.columns:
+    display_df_for_editor.insert(
+        0,
+        "✅ Избор",
+        False
+    )
 
     edited_df = st.data_editor(
         display_df_for_editor,
