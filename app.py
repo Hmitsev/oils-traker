@@ -875,13 +875,22 @@ def save_differences_database(df):
 
         current_rows = len(current_db)
         new_rows = len(df)
-
-        if current_rows >= MIN_SAFE_ROWS and new_rows < MIN_SAFE_ROWS:
+        
+        # Ако новият запис е много по-малък
+        # вероятно има проблем
+        
+        if (
+            current_rows >= MIN_SAFE_ROWS
+            and
+            new_rows < current_rows * 0.5
+        ):
+        
             st.error(
-                f"🚨 БЛОКИРАН ЗАПИС! "
-                f"В базата има {current_rows} реда, "
-                f"а се опитваш да запишеш само {new_rows}."
+                f"🚨 БЛОКИРАН ЗАПИС!\n"
+                f"Старо: {current_rows} реда\n"
+                f"Ново: {new_rows} реда"
             )
+
             return
 
     except Exception as e:
