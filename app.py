@@ -2129,30 +2129,40 @@ if st.session_state.page == "Разлики":
 
     vendor_source_df = differences_df.copy()
 
-    vendor_source_df["Diff Status"] = (
-        vendor_source_df["Diff Status"]
-        .fillna("")
-        .astype(str)
-        .str.strip()
+vendor_source_df["Diff Status"] = (
+    vendor_source_df["Diff Status"]
+    .fillna("")
+    .astype(str)
+    .str.strip()
+)
+
+if diff_status_filter != "Всички":
+    vendor_source_df = vendor_source_df[
+        vendor_source_df["Diff Status"].eq(diff_status_filter)
+    ]
+
+vendor_values = (
+    vendor_source_df["Vendor No"]
+    .fillna("")
+    .astype(str)
+    .str.strip()
+)
+
+vendor_values = sorted(
+    [
+        x
+        for x in vendor_values.unique().tolist()
+        if x != ""
+    ]
+)
+
+with f2:
+    vendor_filter = st.selectbox(
+        "🏢 Vendor No",
+        ["Всички"] + vendor_values,
+        key="filter_vendor_no"
     )
 
-    if diff_status_filter != "Всички":
-        vendor_source_df = vendor_source_df[
-            vendor_source_df["Diff Status"].eq(diff_status_filter)
-        ]
-
-    with f2:
-        vendor_filter = st.selectbox(
-            "🏢 Vendor No",
-            ["Всички"] + sorted(
-                vendor_source_df["Vendor No"]
-                .fillna("")
-                .astype(str)
-                .unique()
-                .tolist()
-            ),
-            key="filter_vendor_no"
-        )
 
     with f3:
         central_status_filter = st.selectbox(
