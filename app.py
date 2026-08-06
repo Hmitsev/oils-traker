@@ -2188,36 +2188,36 @@ filters_active = (
     or central_status_filter != "Всички"
 )
     # ==================================================
-    # APPLY FILTERS
-    # ==================================================
+# APPLY FILTERS
+# ==================================================
 
-    if diff_status_filter != "Всички":
-        view_df = view_df[
-            view_df["Diff Status"] == diff_status_filter
-        ]
+if diff_status_filter != "Всички":
+    view_df = view_df[
+        view_df["Diff Status"] == diff_status_filter
+    ]
 
-    if vendor_filter != "Всички":
-        view_df = view_df[
-            view_df["Vendor No"] == vendor_filter
-        ]
+if vendor_filter != "Всички":
+    view_df = view_df[
+        view_df["Vendor No"] == vendor_filter
+    ]
 
-    if central_status_filter != "Всички":
-        view_df = view_df[
-            view_df["СТАТУС - Попълва се от централата!"] == central_status_filter
-        ]
+if central_status_filter != "Всички":
+    view_df = view_df[
+        view_df["СТАТУС - Попълва се от централата!"] == central_status_filter
+    ]
 
-    if search.strip():
-        search_value = search.strip().lower()
+if search.strip():
+    search_value = search.strip().lower()
 
-        mask = view_df.apply(
-            lambda row: row.astype(str)
-            .str.lower()
-            .str.contains(search_value, na=False)
-            .any(),
-            axis=1
-        )
+    mask = view_df.apply(
+        lambda row: row.astype(str)
+        .str.lower()
+        .str.contains(search_value, na=False)
+        .any(),
+        axis=1
+    )
 
-        view_df = view_df[mask]
+    view_df = view_df[mask]
 
     # ==================================================
     # MAIN DATA EDITOR WITH ROW SELECT
