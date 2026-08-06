@@ -2244,52 +2244,52 @@ if "✅ Избор" not in display_df_for_editor.columns:
         False
     )
 
-    edited_df = st.data_editor(
-        display_df_for_editor,
-        use_container_width=True,
-        hide_index=True,
-        num_rows="dynamic",
-        disabled=["id"],
-        column_config={
-            "✅ Избор": st.column_config.CheckboxColumn(
-                "✅ Избор",
-                required=False
-            ),
-            "id": st.column_config.TextColumn(
-                "id",
-                disabled=True
-            ),
-            "СТАТУС - Попълва се от централата!": st.column_config.SelectboxColumn(
-                "СТАТУС - Попълва се от централата!",
-                options=STATUS_OPTIONS,
-                required=False,
-            )
-        },
-        key="differences_editor"
+edited_df = st.data_editor(
+    display_df_for_editor,
+    use_container_width=True,
+    hide_index=True,
+    num_rows="dynamic",
+    disabled=["id"],
+    column_config={
+        "✅ Избор": st.column_config.CheckboxColumn(
+            "✅ Избор",
+            required=False
+        ),
+        "id": st.column_config.TextColumn(
+            "id",
+            disabled=True
+        ),
+        "СТАТУС - Попълва се от централата!": st.column_config.SelectboxColumn(
+            "СТАТУС - Попълва се от централата!",
+            options=STATUS_OPTIONS,
+            required=False,
+        )
+    },
+    key="differences_editor"
+)
+
+edited_df = edited_df.loc[:, ~edited_df.columns.duplicated()].copy()
+
+if "id" not in edited_df.columns:
+    edited_df.insert(
+        0,
+        "id",
+        ""
     )
 
-    edited_df = edited_df.loc[:, ~edited_df.columns.duplicated()].copy()
+selected_for_accounting = edited_df[
+    edited_df["✅ Избор"] == True
+].copy()
 
-    if "id" not in edited_df.columns:
-        edited_df.insert(
-            0,
-            "id",
-            ""
-        )
+edited_data_df = edited_df.drop(
+    columns=["✅ Избор"],
+    errors="ignore"
+).copy()
 
-    selected_for_accounting = edited_df[
-        edited_df["✅ Избор"] == True
-    ].copy()
-
-    edited_data_df = edited_df.drop(
-        columns=["✅ Избор"],
-        errors="ignore"
-    ).copy()
-
-    edited_data_df = edited_data_df.loc[
-        :,
-        ~edited_data_df.columns.duplicated()
-    ].copy()
+edited_data_df = edited_data_df.loc[
+    :,
+    ~edited_data_df.columns.duplicated()
+].copy()
 
     # ==================================================
     # COPY SELECTED ROWS TO ACCOUNTING
