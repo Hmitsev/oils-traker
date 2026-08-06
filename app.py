@@ -2127,16 +2127,23 @@ if st.session_state.page == "Разлики":
 
     # Vendor опциите се формират само от редовете в избрания Diff Status.
     vendor_source_df = differences_df.copy()
-    vendor_source_df["Diff Status"] = (
-        vendor_source_df["Diff Status"]
-        .fillna("")
-        .astype(str)
-        .str.strip()
-    )
 
     if diff_status_filter != "Всички":
         vendor_source_df = vendor_source_df[
-            vendor_source_df["Diff Status"].eq(diff_status_filter)
+            vendor_source_df["Diff Status"]
+            .fillna("")
+            .astype(str)
+            .str.strip()
+            .eq(diff_status_filter)
+        ]
+    
+    if central_status_filter != "Всички":
+        vendor_source_df = vendor_source_df[
+            vendor_source_df["СТАТУС - Попълва се от централата!"]
+            .fillna("")
+            .astype(str)
+            .str.strip()
+            .eq(central_status_filter)
         ]
 
     vendor_values = (
