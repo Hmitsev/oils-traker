@@ -2100,7 +2100,7 @@ if st.session_state.page == "Разлики":
 
     view_df = differences_df.copy()
 
-    # ==================================================
+        # ==================================================
     # CLEAR FILTER CALLBACK
     # ==================================================
 
@@ -2111,22 +2111,81 @@ if st.session_state.page == "Разлики":
         st.session_state["filter_central_status"] = "Всички"
 
     # ==================================================
-# FILTERS / SAVE BUTTONS
-# ==================================================
+    # FILTERS / SAVE BUTTONS
+    # ==================================================
 
-f1, f2, f3, f4, f5 = st.columns([3, 3, 3, 1, 1])
+    f1, f2, f3, f4, f5 = st.columns([3, 3, 3, 1, 1])
 
-with f1:
-    diff_status_filter = st.selectbox(
-        "➕➖ Diff Status",
-        ["Всички"] + sorted(
-            differences_df["Diff Status"]
-            .fillna("")
-            .astype(str)
-            .unique()
-            .tolist()
-        ),
-        key="filter_diff_status"
+    with f1:
+        diff_status_filter = st.selectbox(
+            "➕➖ Diff Status",
+            ["Всички"] + sorted(
+                differences_df["Diff Status"]
+                .fillna("")
+                .astype(str)
+                .unique()
+                .tolist()
+            ),
+            key="filter_diff_status"
+        )
+
+    # ==========================================
+    # CASCADE FILTER SOURCE FOR VENDOR
+    # ==========================================
+
+    vendor_source_df = differences_df.copy()
+
+    if diff_status_filter != "Всички":
+        vendor_source_df = vendor_source_df[
+            vendor_source_df["Diff Status"] == diff_status_filter
+        ]
+
+    with f2:
+        vendor_filter = st.selectbox(
+            "🏢 Vendor No",
+            ["Всички"] + sorted(
+                vendor_source_df["Vendor No"]
+                .fillna("")
+                .astype(str)
+                .unique()
+                .tolist()
+            ),
+            key="filter_vendor_no"
+        )
+
+    with f3:
+        central_status_filter = st.selectbox(
+            "📌 Статус",
+            ["Всички"] + sorted(
+                differences_df["СТАТУС - Попълва се от централата!"]
+                .fillna("")
+                .astype(str)
+                .unique()
+                .tolist()
+            ),
+            key="filter_central_status"
+        )
+
+    with f4:
+        st.write("")
+        st.write("")
+        st.button(
+            "❌",
+            key="clear_filters_btn",
+            on_click=clear_difference_filters,
+            use_container_width=True
+        )
+
+    with f5:
+        st.write("")
+        st.write("")
+        st.info("💾 AUTO")
+
+    filters_active = (
+        search.strip() != ""
+        or diff_status_filter != "Всички"
+        or vendor_filter != "Всички"
+        or central_status_filter != "Всички"
     )
 
 # ==========================================
