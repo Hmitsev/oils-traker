@@ -879,10 +879,12 @@ def save_differences_database(df):
         # Ако новият запис е много по-малък
         # вероятно има проблем
         
+        is_filtered = st.session_state.get("filtered_mode", False)
+
         if (
-            current_rows >= MIN_SAFE_ROWS
-            and
-            new_rows < current_rows * 0.5
+            not is_filtered
+            and current_rows >= MIN_SAFE_ROWS
+            and new_rows < current_rows * 0.5
         ):
         
             st.error(
@@ -890,7 +892,7 @@ def save_differences_database(df):
                 f"Старо: {current_rows} реда\n"
                 f"Ново: {new_rows} реда"
             )
-
+        
             return
 
     except Exception as e:
