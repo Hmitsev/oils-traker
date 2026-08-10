@@ -49,21 +49,7 @@ def get_engine():
         st.secrets["DATABASE_URL"],
         pool_pre_ping=True
     )
-# ======================================================
-# TEST NEON CONNECTION
-# ======================================================
-
-try:
-    with get_engine().connect() as conn:
-        conn.execute(text("SELECT 1"))
-
-    print("✅ PostgreSQL OK")
-
-except Exception as e:
-    print(f"❌ PostgreSQL ERROR: {e}")
     
-
-
 MASTER_REQUIRED_COLUMNS = [
     "Доставчик",
     "Vendor No",
