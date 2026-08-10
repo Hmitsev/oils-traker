@@ -997,44 +997,44 @@ def save_differences_database(df):
         .any(axis=1)
     ].copy()
 
-    # ==========================================
-    # ЗАЩИТА СРЕЩУ ЗАНУЛЯВАНЕ
-    # ==========================================
+# ==========================================
+# ЗАЩИТА СРЕЩУ ЗАНУЛЯВАНЕ
+# ==========================================
 
-    try:
+try:
 
-        with get_engine().connect() as conn:
-    
-            current_rows = conn.execute(
-                text(
-                    "SELECT COUNT(*) FROM differences"
-                )
-    *       ).scalar()
-    
-    except Exceptio*:
-    
-        current_rows = 0
-    
-    new_rows * len(df)
+    with get_engine().connect() as conn:
 
-    is_filtered = st.session_state.get(
-        "filtered_mode",
-        False
+        current_rows = conn.execute(
+            text(
+                "SELECT COUNT(*) FROM differences"
+            )
+        ).scalar()
+
+except Exception:
+
+    current_rows = 0
+
+new_rows = len(df)
+
+is_filtered = st.session_state.get(
+    "filtered_mode",
+    False
+)
+
+if (
+    not is_filtered
+    and current_rows >= MIN_SAFE_ROWS
+    and new_rows < current_rows * 0.5
+):
+
+    st.error(
+        f"🚨 БЛОКИРАН ЗАПИС!\n"
+        f"Редове в PostgreSQL: {current_rows}\n"
+        f"Редове за запис: {new_rows}"
     )
 
-    if (
-        not is_filtered
-        and current_rows >= MIN_SAFE_ROWS
-        and new_rows < current_rows * 0.5
-    ):
-
-        st.error(
-            f"🚨 БЛОКИРАН ЗАПИС!\n"
-            f"Редове в PostgreSQL: {current_rows}\n"
-            f"Редове за запис: {new_rows}"
-        )
-
-        st.stop()
+    st.stop()
 
     # Празна таблица не трябва автоматично
     # да изтрива или заменя PostgreSQL базата.
