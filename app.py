@@ -61,6 +61,21 @@ try:
 
 except Exception as e:
     print(f"❌ PostgreSQL ERROR: {e}")
+    
+# ======================================================
+# CREATE POSTGRES TABLE
+# ======================================================
+
+def ensure_postgres_table():
+
+    with get_engine().begin() as conn:
+
+        conn.execute(text("""
+            CREATE TABLE IF NOT EXISTS differences (
+                id BIGSERIAL PRIMARY KEY
+            )
+        """))   
+ensure_postgres_table()       
 MASTER_REQUIRED_COLUMNS = [
     "Доставчик",
     "Vendor No",
