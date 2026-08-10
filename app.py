@@ -945,98 +945,38 @@ def load_master_database():
     return master
 
 
+# ======================================================
+# POSTGRESQL SAVE / LOAD / DELETE
+# ======================================================
+
 def save_differences_database(df):
+
+    if df is None:
+        st.error(
+            "Записът е блокиран: няма подадена таблица."
+        )
+        st.stop()
 
     df = df.copy()
 
-    df = df.loc[:, ~df.columns.duplicated()].copy()
+    df = df.loc[
+        :,
+        ~df.columns.duplicated()
+    ].copy()
+
     # ==========================================
-    # ЗАЩИТА СРЕЩУ ЗАНУЛЯВАНЕ НА БАЗАТА
+    # ДОБАВЯНЕ НА ЛИПСВАЩИТЕ КОЛОНИ
     # ==========================================
-
-    try:
-        current_db = load_differences_database()
-
-        current_rows = len(current_db)
-        new_rows = len(df)
-        is_filtered = st.session_state.get("filtered_mode", False)
-
-        # При нефилтриран изглед блокира подозрителен спад над 50%.
-        # При филтриран изглед се записват само видимите редове по ID.
-        if (
-            not is_filtered
-            and current_rows >= MIN_SAFE_ROWS
-            and new_rows < current_rows * 0.5
-        ):
-            st.error(
-                f"🚨 БЛОКИРАН ЗАПИС!\n"
-                f"Старо: {current_rows} реда\n"
-                f"Ново: {new_rows} реда"
-            )
-            return
-
-    except Exception as e:
-        st.warning(
-            f"Проверката за безопасност не успя: {e}"
-        )
-
-    conn = get_connection()
-    cursor = conn.cursor()
-
-    columns_sql = ", ".join(
-        [f'"{col}" TEXT' for col in DIFFERENCES_COLUMNS]
-    )
-
-    cursor.execute(
-        f"""
-        CREATE TABLE IF NOT EXISTS differences (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            {columns_sql}
-        )
-        """
-    )
-
-    conn.commit()
-
-    table_info = pd.read_sql(
-        "PRAGMA table_info(differences)",
-        conn
-    )
-
-    existing_columns = table_info["name"].tolist()
-
-    if "id" not in existing_columns:
-
-        conn.close()
-
-        migrate_sqlite_add_id()
-
-        conn = get_connection()
-        cursor = conn.cursor()
-
-        table_info = pd.read_sql(
-            "PRAGMA table_info(differences)",
-            conn
-        )
-
-        existing_columns = table_info["name"].tolist()
 
     for col in DIFFERENCES_COLUMNS:
 
-        if col not in existing_columns:
-
-            cursor.execute(
-                f'ALTER TABLE differences ADD COLUMN "{col}" TEXT'
-            )
-
-    conn.commit()
-
-    for col in DIFFERENCES_COLUMNS:
         if col not in df.columns:
             df[col] = ""
-    
-    # Премахни напълно празните редове
-    
+
+    # ==========================================
+    # ПРЕМАХВАНЕ НА НАПЪЛНО ПРАЗНИТЕ РЕДОВЕ
+    # ==========================================
+
     key_columns = [
         "Вътрешен номер",
         "Активен номер",
@@ -1044,243 +984,386 @@ def save_differences_database(df):
         "Номер прием",
         "Invoice No"
     ]
-    
+
     df = df[
         df[key_columns]
         .fillna("")
         .astype(str)
-        .apply(lambda x: x.str.strip())
+        .apply(
+            lambda column:
+            column.str.strip()
+        )
         .ne("")
         .any(axis=1)
     ].copy()
-    
-    has_id = "id" in df.columns
-    
+
+    # ==========================================
+    # ЗАЩИТА СРЕЩУ ЗАНУЛЯВАНЕ
+    # ==========================================
+
+    current_db = load_differences_database()
+
+    current_rows = len(current_db)
+    new_rows = len(df)
+
+    is_filtered = st.session_state.get(
+        "filtered_mode",
+        False
+    )
+
+    if (
+        not is_filtered
+        and current_rows >= MIN_SAFE_ROWS
+        and new_rows < current_rows * 0.5
+    ):
+
+        st.error(
+            f"🚨 БЛОКИРАН ЗАПИС!\n"
+            f"Редове в PostgreSQL: {current_rows}\n"
+            f"Редове за запис: {new_rows}"
+        )
+
+        st.stop()
+
+    # Празна таблица не трябва автоматично
+    # да изтрива или заменя PostgreSQL базата.
+
     if df.empty:
-    
-        conn.close()
-    
-        return
 
-    for _, row in df.iterrows():
+        if current_rows > 0:
 
-        clean_row = {}
-
-        for col in DIFFERENCES_COLUMNS:
-            clean_row[col] = clean_text(
-                row.get(
-                    col,
-                    ""
-                )
+            st.error(
+                "🚨 БЛОКИРАН ЗАПИС! "
+                "Получена е празна таблица, "
+                "но PostgreSQL съдържа данни."
             )
 
-        row_id = ""
+            st.stop()
 
-        if has_id:
-            row_id = clean_text(
-                row.get(
-                    "id",
-                    ""
-                )
+        return {
+            "inserted": 0,
+            "updated": 0
+        }
+
+    # ==========================================
+    # ПОДГОТОВКА НА SQL
+    # ==========================================
+
+    quoted_columns = [
+        quote_postgres_identifier(col)
+        for col in DIFFERENCES_COLUMNS
+    ]
+
+    insert_columns_sql = ", ".join(
+        quoted_columns
+    )
+
+    insert_values_sql = ", ".join(
+        [
+            f":value_{index}"
+            for index in range(
+                len(DIFFERENCES_COLUMNS)
             )
+        ]
+    )
 
-        if row_id not in ["", "None", "nan"]:
+    update_set_sql = ", ".join(
+        [
+            (
+                f"{quote_postgres_identifier(col)} "
+                f"= :value_{index}"
+            )
+            for index, col
+            in enumerate(DIFFERENCES_COLUMNS)
+        ]
+    )
 
-            try:
-                row_id_int = int(
-                    float(row_id)
+    insert_sql = text(
+        f"""
+        INSERT INTO differences (
+            {insert_columns_sql}
+        )
+        VALUES (
+            {insert_values_sql}
+        )
+        """
+    )
+
+    update_sql = text(
+        f"""
+        UPDATE differences
+        SET {update_set_sql}
+        WHERE id = :row_id
+        """
+    )
+
+    check_id_sql = text(
+        """
+        SELECT id
+        FROM differences
+        WHERE id = :row_id
+        """
+    )
+
+    inserted_count = 0
+    updated_count = 0
+
+    # ==========================================
+    # ЕДНА ТРАНЗАКЦИЯ ЗА ЦЕЛИЯ SAVE
+    # ==========================================
+
+    try:
+
+        with get_engine().begin() as conn:
+
+            for _, row in df.iterrows():
+
+                parameters = {}
+
+                for index, col in enumerate(
+                    DIFFERENCES_COLUMNS
+                ):
+
+                    parameters[
+                        f"value_{index}"
+                    ] = clean_text(
+                        row.get(
+                            col,
+                            ""
+                        )
+                    )
+
+                row_id_text = clean_text(
+                    row.get(
+                        "id",
+                        ""
+                    )
                 )
-            except Exception:
-                row_id_int = None
 
-            if row_id_int is not None:
+                row_id = None
 
-                set_sql = ", ".join(
-                    [
-                        f'"{col}" = ?'
-                        for col in DIFFERENCES_COLUMNS
-                    ]
+                if row_id_text not in [
+                    "",
+                    "None",
+                    "nan"
+                ]:
+
+                    try:
+
+                        row_id = int(
+                            float(row_id_text)
+                        )
+
+                    except Exception:
+
+                        row_id = None
+
+                # Ако редът има ID и съществува,
+                # актуализираме само него.
+
+                if row_id is not None:
+
+                    existing_row = conn.execute(
+                        check_id_sql,
+                        {
+                            "row_id": row_id
+                        }
+                    ).first()
+
+                    if existing_row is not None:
+
+                        update_parameters = (
+                            parameters.copy()
+                        )
+
+                        update_parameters[
+                            "row_id"
+                        ] = row_id
+
+                        result = conn.execute(
+                            update_sql,
+                            update_parameters
+                        )
+
+                        updated_count += (
+                            result.rowcount
+                        )
+
+                        continue
+
+                # Ако няма ID, това е нов ред.
+
+                conn.execute(
+                    insert_sql,
+                    parameters
                 )
 
-                values = [
-                    clean_row[col]
-                    for col in DIFFERENCES_COLUMNS
-                ]
+                inserted_count += 1
 
-                values.append(row_id_int)
+    except Exception as e:
 
-                cursor.execute(
-                    f"""
-                    UPDATE differences
-                    SET {set_sql}
-                    WHERE id = ?
-                    """,
-                    values
-                )
+        st.error(
+            "Критична грешка при запис "
+            f"в PostgreSQL: {type(e).__name__}: {e}"
+        )
 
-                if cursor.rowcount > 0:
-                    continue
+        st.stop()
 
-        columns_insert_sql = ", ".join(
+    return {
+        "inserted": inserted_count,
+        "updated": updated_count
+    }
+
+
+def load_differences_database_csv():
+
+    # Оставена е само за съвместимост
+    # със старите извиквания в приложението.
+    # Основният източник вече е PostgreSQL.
+
+    return load_differences_database()
+
+
+def load_differences_database():
+
+    try:
+
+        ensure_postgres_table()
+
+        selected_columns = ", ".join(
             [
-                f'"{col}"'
+                "id"
+            ]
+            +
+            [
+                quote_postgres_identifier(col)
                 for col in DIFFERENCES_COLUMNS
             ]
         )
 
-        placeholders = ", ".join(
-            ["?"] * len(DIFFERENCES_COLUMNS)
-        )
-
-        values = [
-            clean_row[col]
-            for col in DIFFERENCES_COLUMNS
-        ]
-
-        cursor.execute(
+        query = text(
             f"""
-            INSERT INTO differences (
-                {columns_insert_sql}
-            )
-            VALUES (
-                {placeholders}
-            )
-            """,
-            values
+            SELECT
+                {selected_columns}
+            FROM differences
+            ORDER BY id
+            """
         )
 
-    conn.commit()
+        with get_engine().connect() as conn:
 
-    try:
-        backup_df = pd.read_sql(
-            "SELECT * FROM differences",
-            conn
-        )
-
-        write_differences_csv_backups(backup_df)
-
-    except Exception as e:
-        st.warning(
-            f"SQLite е записан, но CSV backup не е обновен: {e}"
-        )
-
-    conn.close()
-
-
-def load_differences_database_csv():
-    df = read_differences_csv_backup()
-
-    if "id" in df.columns:
-        return df[["id"] + DIFFERENCES_COLUMNS]
-
-    return df[DIFFERENCES_COLUMNS]
-
-
-def load_differences_database():
-    sqlite_df = pd.DataFrame(columns=DIFFERENCES_COLUMNS)
-
-    try:
-        conn = get_connection()
-        ensure_differences_table(conn)
-
-        sqlite_df = pd.read_sql(
-            "SELECT * FROM differences",
-            conn
-        )
-
-        conn.close()
-
-        sqlite_df = prepare_differences_dataframe(
-            sqlite_df,
-            keep_id=True
-        )
-
-    except Exception:
-        sqlite_df = pd.DataFrame(columns=DIFFERENCES_COLUMNS)
-
-    csv_df = read_differences_csv_backup()
-
-    if not sqlite_df.empty:
-        return sqlite_df.reset_index(drop=True)
-
-    if not csv_df.empty:
-        restore_sqlite_from_dataframe(csv_df)
-
-        try:
-            conn = get_connection()
-            ensure_differences_table(conn)
-
-            restored_df = pd.read_sql(
-                "SELECT * FROM differences",
+            postgres_df = pd.read_sql(
+                query,
                 conn
             )
 
-            conn.close()
-
-            restored_df = prepare_differences_dataframe(
-                restored_df,
+        postgres_df = (
+            prepare_differences_dataframe(
+                postgres_df,
                 keep_id=True
             )
+        )
 
-            return restored_df.reset_index(drop=True)
+        return postgres_df.reset_index(
+            drop=True
+        )
 
-        except Exception:
-            return csv_df.reset_index(drop=True)
+    except Exception as e:
 
-    return pd.DataFrame(columns=DIFFERENCES_COLUMNS)
+        # КРИТИЧНО:
+        # При проблем с PostgreSQL НЕ връщаме
+        # празна таблица, защото това би изглеждало
+        # като валидна празна база.
+
+        st.error(
+            "Критична грешка при зареждане "
+            f"от PostgreSQL: {type(e).__name__}: {e}"
+        )
+
+        st.error(
+            "Данните не са занулени. "
+            "Приложението спира зареждането, "
+            "за да не запише празна таблица."
+        )
+
+        st.stop()
 
 
-def delete_differences_by_ids(ids_to_delete):
+def delete_differences_by_ids(
+    ids_to_delete
+):
 
     clean_ids = []
 
     for value in ids_to_delete:
+
         value = clean_text(value)
 
-        if value in ["", "None", "nan"]:
+        if value in [
+            "",
+            "None",
+            "nan"
+        ]:
             continue
 
         try:
-            clean_ids.append(int(float(value)))
+
+            clean_ids.append(
+                int(
+                    float(value)
+                )
+            )
+
         except Exception:
+
             continue
 
-    clean_ids = sorted(set(clean_ids))
+    clean_ids = sorted(
+        set(clean_ids)
+    )
 
     if not clean_ids:
         return 0
-    conn = get_connection()
-    cursor = conn.cursor()
 
-    placeholders = ", ".join(["?"] * len(clean_ids))
+    deleted_count = 0
 
-    cursor.execute(
-        f"""
+    delete_sql = text(
+        """
         DELETE FROM differences
-        WHERE id IN ({placeholders})
-        """,
-        clean_ids
+        WHERE id = :row_id
+        """
     )
 
-    deleted_count = cursor.rowcount
-
-    conn.commit()
-
     try:
-        backup_df = pd.read_sql(
-            "SELECT * FROM differences",
-            conn
+
+        # Всички удаления са в една транзакция.
+        # При грешка транзакцията се връща назад.
+
+        with get_engine().begin() as conn:
+
+            for row_id in clean_ids:
+
+                result = conn.execute(
+                    delete_sql,
+                    {
+                        "row_id": row_id
+                    }
+                )
+
+                deleted_count += (
+                    result.rowcount
+                )
+
+    except Exception as e:
+
+        st.error(
+            "Критична грешка при изтриване "
+            f"от PostgreSQL: {type(e).__name__}: {e}"
         )
 
-        write_differences_csv_backups(backup_df)
-
-    except Exception:
-        pass
-
-    conn.close()
+        st.stop()
 
     return deleted_count
-
 
 # ======================================================
 # SQLITE ID MIGRATION
