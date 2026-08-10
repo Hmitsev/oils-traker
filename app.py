@@ -1001,10 +1001,21 @@ def save_differences_database(df):
     # ЗАЩИТА СРЕЩУ ЗАНУЛЯВАНЕ
     # ==========================================
 
-    current_db = load_differences_database()
+    try:
 
-    current_rows = len(current_db)
-    new_rows = len(df)
+    with get_engine().connect() as conn:
+
+        current_rows = conn.execute(
+            text(
+                "SELECT COUNT(*) FROM differences"
+            )
+    *       ).scalar()
+    
+    except Exceptio*:
+    
+        current_rows = 0
+    
+    new_rows * len(df)
 
     is_filtered = st.session_state.get(
         "filtered_mode",
