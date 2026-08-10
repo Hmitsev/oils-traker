@@ -71,64 +71,38 @@ def ensure_postgres_table():
     with get_engine().begin() as conn:
 
         conn.execute(text("""
-            CREATE TABLE IF NOT EXISTS differences (
-                id BIGSERIAL PRIMARY KEY
-            )
-        """))   
-ensure_postgres_table()       
-MASTER_REQUIRED_COLUMNS = [
-    "Доставчик",
-    "Vendor No",
-    "Вътрешен номер",
-    "Активен номер",
-    "Ref. Number SUPPLIER",
-    "Price",
-]
+        CREATE TABLE IF NOT EXISTS differences (
 
-DIFFERENCES_COLUMNS = [
-    "Склад за дост.",
-    "Доставчик",
-    "Vendor No",
-    "Начин на подаване",
-    "Номер прием",
-    "Вътрешен номер",
-    "Активен номер",
-    "Delivery No",
-    "Invoice No",
-    "Invoice Date",
-    "Ref. Number SUPPLIER",
-    "Price",
-    "QTY",
-    "Received QTY",
-    "Difference",
-    "Diff Status",
-    "Стойност тотал от Нави",
-    "Дата на подаване",
-    "СТАТУС - Попълва се от централата!",
-    "№ документа за разлики",
-    "Дата на обработка на докумнет",
-    "Receipt Date",
-    "Brand",
-    "PM Responsible",
-    "Допълнителен коментар",
-]
+            id BIGSERIAL PRIMARY KEY,
 
-STATUS_OPTIONS = [
-    "",
-    "Нова",
-    "Подадена",
-    "Разлика под 50лв.",
-    "Получено КИ",
-    "Получено ДИ/фактура",
-    "Изтекъл срок за подаване",
-    "МАСЛА - обработва се от РМ",
-    "За доуточняване",
-    "одобрена от доставчика, чака документ",
-    "Отказани",
-    "Анулирана",
-    "За връщане или върнато",
-]
+            "Склад за дост." TEXT,
+            "Доставчик" TEXT,
+            "Vendor No" TEXT,
+            "Начин на подаване" TEXT,
+            "Номер прием" TEXT,
+            "Вътрешен номер" TEXT,
+            "Активен номер" TEXT,
+            "Delivery No" TEXT,
+            "Invoice No" TEXT,
+            "Invoice Date" TEXT,
+            "Ref. Number SUPPLIER" TEXT,
+            "Price" TEXT,
+            "QTY" TEXT,
+            "Received QTY" TEXT,
+            "Difference" TEXT,
+            "Diff Status" TEXT,
+            "Стойност тотал от Нави" TEXT,
+            "Дата на подаване" TEXT,
+            "СТАТУС - Попълва се от централата!" TEXT,
+            "№ документа за разлики" TEXT,
+            "Дата на обработка на докумнет" TEXT,
+            "Receipt Date" TEXT,
+            "Brand" TEXT,
+            "PM Responsible" TEXT,
+            "Допълнителен коментар" TEXT
 
+        )
+        """))
 
 # ======================================================
 # CSS + BACKGROUND
