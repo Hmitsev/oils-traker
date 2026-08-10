@@ -1108,13 +1108,6 @@ def save_differences_database(df):
         """
     )
 
-    check_id_sql = text(
-        """
-        SELECT id
-        FROM differences
-        WHERE id = :row_id
-        """
-    )
 
     inserted_count = 0
     updated_count = 0
@@ -1273,7 +1266,7 @@ def save_differences_database(df):
         )
 
         st.stop()
-
+    load_differences_database.clear()
     return {
         "inserted": inserted_count,
         "updated": updated_count,
@@ -1289,7 +1282,7 @@ def load_differences_database_csv():
 
     return load_differences_database()
 
-
+@st.cache_data(ttl=30)
 def load_differences_database():
 
     try:
@@ -1426,7 +1419,8 @@ def delete_differences_by_ids(
         )
 
         st.stop()
-
+    load_differences_database.clear()
+    
     return deleted_count
 
 # ======================================================
