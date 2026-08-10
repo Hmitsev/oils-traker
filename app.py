@@ -62,49 +62,7 @@ try:
 except Exception as e:
     print(f"❌ PostgreSQL ERROR: {e}")
     
-# ======================================================
-# CREATE POSTGRES TABLE
-# ======================================================
 
-def ensure_postgres_table():
-
-    with get_engine().begin() as conn:
-
-        conn.execute(text("""
-        CREATE TABLE IF NOT EXISTS differences (
-
-            id BIGSERIAL PRIMARY KEY,
-
-            "Склад за дост." TEXT,
-            "Доставчик" TEXT,
-            "Vendor No" TEXT,
-            "Начин на подаване" TEXT,
-            "Номер прием" TEXT,
-            "Вътрешен номер" TEXT,
-            "Активен номер" TEXT,
-            "Delivery No" TEXT,
-            "Invoice No" TEXT,
-            "Invoice Date" TEXT,
-            "Ref. Number SUPPLIER" TEXT,
-            "Price" TEXT,
-            "QTY" TEXT,
-            "Received QTY" TEXT,
-            "Difference" TEXT,
-            "Diff Status" TEXT,
-            "Стойност тотал от Нави" TEXT,
-            "Дата на подаване" TEXT,
-            "СТАТУС - Попълва се от централата!" TEXT,
-            "№ документа за разлики" TEXT,
-            "Дата на обработка на докумнет" TEXT,
-            "Receipt Date" TEXT,
-            "Brand" TEXT,
-            "PM Responsible" TEXT,
-            "Допълнителен коментар" TEXT
-
-        )
-        """))
-
-ensure_postgres_table()
 
 MASTER_REQUIRED_COLUMNS = [
     "Доставчик",
@@ -158,6 +116,66 @@ STATUS_OPTIONS = [
     "Анулирана",
     "За връщане или върнато",
 ]
+
+# ======================================================
+# POSTGRESQL TABLE STRUCTURE
+# ======================================================
+
+def quote_postgres_identifier(name):
+    return '"' + str(name).replace('"', '""') + '"'
+
+
+def ensure_postgres_table():
+
+    engine = get_engine()
+
+    with engine.begin() as conn:
+
+        # Създава таблицата, ако още не съществува.
+        conn.execute(
+            text("""
+                CREATE TABLE IF NOT EXISTS differences (
+                    id BIGSERIAL PRIMARY KEY
+                )
+            """)
+        )
+
+        # Проверява кои колони вече съществуват.
+        existing_columns_result = conn.execute(
+            text("""
+                SELECT column_name
+                FROM information_schema.columns
+                WHERE table_schema = 'public'
+                  AND table_name = 'differences'
+            """)
+        )
+
+        existing_columns = {
+            row[0]
+            for row in existing_columns_result
+        }
+
+        # Добавя всяка липсваща колона.
+        for column_name in DIFFERENCES_COLUMNS:
+
+            if column_name in existing_columns:
+                continue
+
+            quoted_column = quote_postgres_identifier(
+                column_name
+            )
+
+            conn.execute(
+                text(
+                    f"""
+                    ALTER TABLE differences
+                    ADD COLUMN {quoted_column} TEXT
+                    """
+                )
+            )
+
+
+ensure_postgres_table()
 
 # ======================================================
 # CSS + BACKGROUND
