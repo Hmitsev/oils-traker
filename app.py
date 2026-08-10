@@ -1039,23 +1039,21 @@ def save_differences_database(df):
     # Празна таблица не трябва автоматично
     # да изтрива или заменя PostgreSQL базата.
 
-    if df.empty:
+if df.empty:
 
-        if current_rows > 0:
+    if current_rows > 0:
 
-            st.error(
-                "🚨 БЛОКИРАН ЗАПИС! "
-                "Получена е празна таблица, "
-                "но PostgreSQL съдържа данни."
-            )
+        st.error(
+            "🚨 БЛОКИРАН ЗАПИС! "
+            "Получена е празна таблица, "
+            "но PostgreSQL съдържа данни."
+        )
 
-            st.stop()
+        st.stop()
 
-        return {
-            "inserted": 0,
-            "updated": 0
-    
-
+    return {
+        "inserted": 0,
+        "updated": 0
     
     # ==========================================
     # ПОДГОТОВКА НА SQL
