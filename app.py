@@ -1003,12 +1003,12 @@ def save_differences_database(df):
 
     try:
 
-    with get_engine().connect() as conn:
-
-        current_rows = conn.execute(
-            text(
-                "SELECT COUNT(*) FROM differences"
-            )
+        with get_engine().connect() as conn:
+    
+            current_rows = conn.execute(
+                text(
+                    "SELECT COUNT(*) FROM differences"
+                )
     *       ).scalar()
     
     except Exceptio*:
