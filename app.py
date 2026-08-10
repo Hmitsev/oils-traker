@@ -996,45 +996,45 @@ def save_differences_database(df):
         .ne("")
         .any(axis=1)
     ].copy()
+    
+    # ==========================================
+    # ЗАЩИТА СРЕЩУ ЗАНУЛЯВАНЕ
+    # ==========================================
 
-# ==========================================
-# ЗАЩИТА СРЕЩУ ЗАНУЛЯВАНЕ
-# ==========================================
+    try:
 
-try:
+        with get_engine().connect() as conn:
 
-    with get_engine().connect() as conn:
+            current_rows = conn.execute(
+                text(
+                    "SELECT COUNT(*) FROM differences"
+                )
+            ).scalar()
 
-        current_rows = conn.execute(
-            text(
-                "SELECT COUNT(*) FROM differences"
-            )
-        ).scalar()
+    except Exception:
 
-except Exception:
+        current_rows = 0
 
-    current_rows = 0
+    new_rows = len(df)
 
-new_rows = len(df)
-
-is_filtered = st.session_state.get(
-    "filtered_mode",
-    False
-)
-
-if (
-    not is_filtered
-    and current_rows >= MIN_SAFE_ROWS
-    and new_rows < current_rows * 0.5
-):
-
-    st.error(
-        f"🚨 БЛОКИРАН ЗАПИС!\n"
-        f"Редове в PostgreSQL: {current_rows}\n"
-        f"Редове за запис: {new_rows}"
+    is_filtered = st.session_state.get(
+        "filtered_mode",
+        False
     )
 
-    st.stop()
+    if (
+        not is_filtered
+        and current_rows >= MIN_SAFE_ROWS
+        and new_rows < current_rows * 0.5
+    ):
+
+        st.error(
+            f"🚨 БЛОКИРАН ЗАПИС!\n"
+            f"Редове в PostgreSQL: {current_rows}\n"
+            f"Редове за запис: {new_rows}"
+        )
+
+        st.stop()
 
     # Празна таблица не трябва автоматично
     # да изтрива или заменя PostgreSQL базата.
@@ -1054,8 +1054,9 @@ if (
         return {
             "inserted": 0,
             "updated": 0
-        }
+    
 
+    
     # ==========================================
     # ПОДГОТОВКА НА SQL
     # ==========================================
