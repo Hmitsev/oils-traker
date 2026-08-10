@@ -1123,26 +1123,63 @@ def save_differences_database(df):
     # ЕДНА ТРАНЗАКЦИЯ ЗА ЦЕЛИЯ SAVE
     # ==========================================
 
+    skipped_count = 0
+
     try:
 
         with get_engine().begin() as conn:
 
+            selected_columns_sql = ", ".join(
+                ["id"] +
+                [
+                    quote_postgres_identifier(col)
+                    for col in DIFFERENCES_COLUMNS
+                ]
+            )
+
+            existing_rows_result = conn.execute(
+                text(
+                    f"""
+                    SELECT {selected_columns_sql}
+                    FROM differences
+                    """
+                )
+            ).mappings().all()
+
+            existing_rows_by_id = {}
+
+            for existing_row in existing_rows_result:
+
+                existing_id = existing_row.get("id")
+
+                if existing_id is None:
+                    continue
+
+                existing_rows_by_id[
+                    int(existing_id)
+                ] = existing_row
+
             for _, row in df.iterrows():
 
                 parameters = {}
+                current_values = {}
 
                 for index, col in enumerate(
                     DIFFERENCES_COLUMNS
                 ):
 
-                    parameters[
-                        f"value_{index}"
-                    ] = clean_text(
+                    clean_value = clean_text(
                         row.get(
                             col,
                             ""
                         )
                     )
+
+                    parameters[
+                        f"value_{index}"
+                    ] = clean_value
+
+                    current_values[col] = clean_value
 
                 row_id_text = clean_text(
                     row.get(
@@ -1169,40 +1206,56 @@ def save_differences_database(df):
 
                         row_id = None
 
-                # Ако редът има ID и съществува,
-                # актуализираме само него.
+                if (
+                    row_id is not None
+                    and row_id in existing_rows_by_id
+                ):
 
-                if row_id is not None:
+                    existing_row = (
+                        existing_rows_by_id[row_id]
+                    )
 
-                    existing_row = conn.execute(
-                        check_id_sql,
-                        {
-                            "row_id": row_id
-                        }
-                    ).first()
+                    row_changed = False
 
-                    if existing_row is not None:
+                    for col in DIFFERENCES_COLUMNS:
 
-                        update_parameters = (
-                            parameters.copy()
+                        old_value = clean_text(
+                            existing_row.get(
+                                col,
+                                ""
+                            )
                         )
 
-                        update_parameters[
-                            "row_id"
-                        ] = row_id
+                        new_value = current_values[col]
 
-                        result = conn.execute(
-                            update_sql,
-                            update_parameters
-                        )
+                        if old_value != new_value:
 
-                        updated_count += (
-                            result.rowcount
-                        )
+                            row_changed = True
+                            break
 
+                    if not row_changed:
+
+                        skipped_count += 1
                         continue
 
-                # Ако няма ID, това е нов ред.
+                    update_parameters = (
+                        parameters.copy()
+                    )
+
+                    update_parameters[
+                        "row_id"
+                    ] = row_id
+
+                    result = conn.execute(
+                        update_sql,
+                        update_parameters
+                    )
+
+                    updated_count += (
+                        result.rowcount
+                    )
+
+                    continue
 
                 conn.execute(
                     insert_sql,
@@ -1215,14 +1268,16 @@ def save_differences_database(df):
 
         st.error(
             "Критична грешка при запис "
-            f"в PostgreSQL: {type(e).__name__}: {e}"
+            f"в PostgreSQL: "
+            f"{type(e).__name__}: {e}"
         )
 
         st.stop()
 
     return {
         "inserted": inserted_count,
-        "updated": updated_count
+        "updated": updated_count,
+        "skipped": skipped_count
     }
 
 
