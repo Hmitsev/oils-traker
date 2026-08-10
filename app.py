@@ -1228,8 +1228,6 @@ def load_differences_database():
 
     try:
 
-        ensure_postgres_table()
-
         selected_columns = ", ".join(
             [
                 "id"
