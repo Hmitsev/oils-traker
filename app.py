@@ -5,6 +5,7 @@ import re
 import io
 import hashlib
 import sqlite3
+from sqlalchemy import create_engine, text
 from datetime import datetime
 
 import pandas as pd
@@ -38,6 +39,28 @@ DIFFERENCES_BACKUP_FILE = "differences_database_backup.csv"
 # SQLite база
 DB_FILE = "differences.db"
 
+# ======================================================
+# POSTGRESQL
+# ======================================================
+
+@st.cache_resource
+def get_engine():
+    return create_engine(
+        st.secrets["DATABASE_URL"],
+        pool_pre_ping=True
+    )
+# ======================================================
+# TEST NEON CONNECTION
+# ======================================================
+
+try:
+    with get_engine().connect() as conn:
+        conn.execute(text("SELECT 1"))
+
+    print("✅ PostgreSQL OK")
+
+except Exception as e:
+    print(f"❌ PostgreSQL ERROR: {e}")
 MASTER_REQUIRED_COLUMNS = [
     "Доставчик",
     "Vendor No",
