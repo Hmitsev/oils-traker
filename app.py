@@ -612,9 +612,9 @@ def load_cross_reference_lookup():
     cross_lookup = {}
 
     csv_files = [
-        "cross_ref_1.csv",
-        "cross_ref_2.csv",
-        "cross_ref_3.csv"
+        "cross_ref_1.zip",
+        "cross_ref_2.zip",
+        "cross_ref_3.zip"
     ]
 
     for file in csv_files:
