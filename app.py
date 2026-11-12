@@ -1741,51 +1741,37 @@ def read_new_claims_upload(uploaded_file):
 
     # ==================================================
     # LOOKUP ЗА DIFFERENCE ОТ SHEET "Разлики"
+    # Ключът задължително включва Номер прием, за да не се
+    # взема стара разлика за същия артикул от друг прием.
     # ==================================================
+    from collections import defaultdict, deque
 
-    diff_lookup_full = {}
-    diff_lookup_internal = {}
+    diff_lookup_receipt_full = defaultdict(deque)
+    diff_lookup_receipt_internal = defaultdict(deque)
 
     for _, diff_row in diff_sheet.iterrows():
-
-        diff_internal = normalize_key(
-            diff_row.get("Вътрешен №", "")
-        )
-
-        diff_active = normalize_key(
-            diff_row.get("Активен №", "")
-        )
-
-        diff_qty = clean_text(
-            diff_row.get("Quantity", "")
-        )
-
-        full_key = diff_internal + "||" + diff_active
-
-        if diff_internal or diff_active:
-            diff_lookup_full[full_key] = diff_qty
-
-        if diff_internal:
-            diff_lookup_internal[diff_internal] = diff_qty
+        receipt = normalize_key(diff_row.get("Номер прием", ""))
+        internal = normalize_key(diff_row.get("Вътрешен №", ""))
+        active = normalize_key(diff_row.get("Активен №", ""))
+        qty = clean_text(diff_row.get("Quantity", ""))
+        if receipt and (internal or active):
+            diff_lookup_receipt_full[(receipt, internal, active)].append(qty)
+        if receipt and internal:
+            diff_lookup_receipt_internal[(receipt, internal)].append(qty)
 
     def get_difference_for_row(row):
-
-        internal_key = normalize_key(
-            row.get("Item No", "")
-        )
-
-        active_key = normalize_key(
-            row.get("Active No", "")
-        )
-
-        full_key = internal_key + "||" + active_key
-
-        if full_key in diff_lookup_full:
-            return diff_lookup_full[full_key]
-
-        if internal_key in diff_lookup_internal:
-            return diff_lookup_internal[internal_key]
-
+        receipt = normalize_key(row.get("Receipt No", ""))
+        internal = normalize_key(row.get("Item No", ""))
+        active = normalize_key(row.get("Active No", ""))
+        full_key = (receipt, internal, active)
+        fallback_key = (receipt, internal)
+        if diff_lookup_receipt_full[full_key]:
+            value = diff_lookup_receipt_full[full_key].popleft()
+            if diff_lookup_receipt_internal[fallback_key]:
+                diff_lookup_receipt_internal[fallback_key].popleft()
+            return value
+        if diff_lookup_receipt_internal[fallback_key]:
+            return diff_lookup_receipt_internal[fallback_key].popleft()
         return "0"
 
     # ==================================================
@@ -1920,9 +1906,22 @@ def read_new_claims_upload(uploaded_file):
         if sheet1_internal:
             sheet1_keys_internal.add(sheet1_internal)
 
+    # Разликите може да съдържат цялата история. Добавяме външни
+    # редове само ако Номер прием присъства в текущия Sheet1.
+    sheet1_receipt_keys = {
+        normalize_key(value)
+        for value in sheet1["Receipt No"].tolist()
+        if normalize_key(value)
+    }
+
     extra_rows = []
 
     for _, diff_row in diff_sheet.iterrows():
+        diff_receipt_key = normalize_key(
+            get_row_value(diff_row, "Номер прием", "")
+        )
+        if diff_receipt_key not in sheet1_receipt_keys:
+            continue
 
         diff_internal = normalize_key(
             get_row_value(diff_row, "Вътрешен №", "")
@@ -2260,6 +2259,11 @@ with m1:
 
 with m2:
     if st.button("➕ New Claims"):
+        if st.session_state.get("page") != "New Claims":
+            st.session_state.preview_claims_df = pd.DataFrame(
+                columns=DIFFERENCES_COLUMNS
+            )
+            st.session_state.pop("active_claims_upload_hash", None)
         st.session_state.page = "New Claims"
 
 with m3:
@@ -2966,11 +2970,26 @@ elif st.session_state.page == "New Claims":
     st.markdown('<div class="section-title">➕ New Claims / Upload нови разлики</div>', unsafe_allow_html=True)
 
 
+    if "claims_upload_nonce" not in st.session_state:
+        st.session_state.claims_upload_nonce = 0
+
+    uploader_key = f"new_claims_upload_{st.session_state.claims_upload_nonce}"
     uploaded_claims_file = st.file_uploader(
         "Качи Excel файл с нови разлики",
         type=["xlsx"],
-        key="new_claims_upload"
+        key=uploader_key
     )
+
+    # Нов файл = нов preview. Старите редове се чистят веднага.
+    if uploaded_claims_file is not None:
+        current_upload_hash = hashlib.md5(
+            uploaded_claims_file.getvalue()
+        ).hexdigest()
+        if st.session_state.get("active_claims_upload_hash") != current_upload_hash:
+            st.session_state.preview_claims_df = pd.DataFrame(
+                columns=DIFFERENCES_COLUMNS
+            )
+            st.session_state.active_claims_upload_hash = current_upload_hash
 
     c1, c2, c3 = st.columns([1.2, 1.2, 5])
 
@@ -3013,7 +3032,10 @@ elif st.session_state.page == "New Claims":
                     required=False,
                 )
             },
-            key="preview_claims_editor"
+            key=(
+                "preview_claims_editor_"
+                + str(st.session_state.get("active_claims_upload_hash", "empty"))
+            )
         )
 
         st.session_state.preview_claims_df = edited_preview.copy()
@@ -3068,6 +3090,8 @@ elif st.session_state.page == "New Claims":
             st.session_state.preview_claims_df = pd.DataFrame(
                 columns=DIFFERENCES_COLUMNS
             )
+            st.session_state.pop("active_claims_upload_hash", None)
+            st.session_state.claims_upload_nonce += 1
 
             st.success(
                 f"Добавени са {len(preview)} реда в основния списък Разлики."
