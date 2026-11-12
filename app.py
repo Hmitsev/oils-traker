@@ -1307,6 +1307,19 @@ def load_differences_database():
             )
         )
 
+        if "Vendor No" in postgres_df.columns:
+            postgres_df = postgres_df.sort_values(
+                by=["Vendor No", "Номер прием", "Вътрешен номер"],
+                kind="stable",
+                na_position="last"
+            )
+        if "Price" in postgres_df.columns:
+            postgres_df["Price"] = (
+                postgres_df["Price"]
+                .astype(str)
+                .str.strip()
+                .str.replace(".", ",", regex=False)
+            )
         return postgres_df.reset_index(
             drop=True
         )
@@ -2153,6 +2166,24 @@ def read_new_claims_upload(uploaded_file):
         (result["Вътрешен номер"].astype(str).str.strip() != "") |
         (result["Активен номер"].astype(str).str.strip() != "")
     ]
+
+    # Финален формат за New Claims:
+    # 1) групиране/подреждане по Vendor No
+    # 2) цените се пазят като текст с десетична запетая
+    if "Price" in result.columns:
+        result["Price"] = (
+            result["Price"]
+            .astype(str)
+            .str.strip()
+            .str.replace(".", ",", regex=False)
+        )
+
+    if "Vendor No" in result.columns:
+        result = result.sort_values(
+            by=["Vendor No", "Номер прием", "Вътрешен номер"],
+            kind="stable",
+            na_position="last"
+        )
 
     return result.reset_index(drop=True)
 
