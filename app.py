@@ -364,32 +364,29 @@ if not st.session_state.logged_in:
 
         st.write("")
 
-        username = st.text_input(
-            "User Name",
-            key="login_username"
-        )
+        with st.form("differences_login_form"):
+            username = st.text_input(
+                "User Name",
+                key="login_username"
+            )
+            password = st.text_input(
+                "Password",
+                type="password",
+                key="login_password"
+            )
+            login_pressed = st.form_submit_button(
+                "🔐 ВХОД",
+                use_container_width=True
+            )
 
-        password = st.text_input(
-            "Password",
-            type="password",
-            key="login_password"
-        )
-
-        if st.button(
-            "🔐 ВХОД",
-            use_container_width=True
-        ):
-
+        if login_pressed:
             if (
                 username.strip().lower() == "differences"
                 and password == "differences2026"
             ):
-
                 st.session_state.logged_in = True
                 st.rerun()
-
             else:
-
                 st.error(
                     "Грешен потребител или парола."
                 )
