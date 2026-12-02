@@ -12,6 +12,7 @@ import pandas as pd
 import streamlit as st
 import zipfile
 import csv
+import html
 # ======================================================
 # APP CONFIG
 # ======================================================
@@ -162,6 +163,49 @@ def ensure_postgres_table():
 
 
 ensure_postgres_table()
+
+# Празнични ефекти: отделна таблица в съществуващия PostgreSQL.
+DIFF_HOLIDAYS={
+    "off":"🚫 Изключени", "snow":"❄️ Коледа: снежинки",
+    "march":"🔴⚪ Март: мартеници", "liberation":"🇧🇬 3 март: трибагреник",
+    "easter":"🐰🌼🧺🐥🥚 Великден",
+}
+
+def difference_holiday_setting(new_effect=None):
+    with get_engine().begin() as conn:
+        conn.execute(text("""CREATE TABLE IF NOT EXISTS difference_holiday_settings (
+            id SMALLINT PRIMARY KEY, effect VARCHAR(20) NOT NULL DEFAULT 'off',
+            updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())"""))
+        conn.execute(text("INSERT INTO difference_holiday_settings(id,effect) VALUES(1,'off') ON CONFLICT(id) DO NOTHING"))
+        if new_effect is not None:
+            if new_effect not in DIFF_HOLIDAYS:
+                raise ValueError("Невалиден празничен ефект")
+            conn.execute(text("UPDATE difference_holiday_settings SET effect=:effect,updated_at=NOW() WHERE id=1"),{"effect":new_effect})
+        effect=conn.execute(text("SELECT effect FROM difference_holiday_settings WHERE id=1")).scalar()
+    return effect if effect in DIFF_HOLIDAYS else "off"
+
+def difference_holiday_animation(effect):
+    symbols={"snow":["❄️"],"march":["🔴","⚪"],"liberation":["🇧🇬"],
+             "easter":["🐰","🌼","🧺","🐥","🥚"]}
+    if effect not in symbols:
+        return
+    items=[]
+    for i in range(18):
+        symbol=symbols[effect][i%len(symbols[effect])]
+        x=(i*47+11+i*i*7)%96
+        delay=(i*11%31)/10
+        duration=5.5+(i*13%24)/10
+        size=18+(i*7%17)
+        drift=(-1 if i%2 else 1)*(15+(i*17%58))
+        items.append(f'<span style="--x:{x}%;--delay:{delay}s;--duration:{duration}s;--size:{size}px;--drift:{drift}px">{html.escape(symbol)}</span>')
+    st.markdown("""<style>
+    .difference-holiday{position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:9999;animation:dh-hide 0s linear 20s forwards}
+    .difference-holiday span{position:absolute;display:block;top:-10vh;left:var(--x);width:max-content;white-space:nowrap;font-size:var(--size);opacity:0;animation:dh-fall var(--duration) linear var(--delay) 2 both}
+    @keyframes dh-fall{0%{transform:translate(0,-5vh) rotate(0);opacity:0}15%{opacity:.9}80%{opacity:.85}100%{transform:translate(var(--drift),112vh) rotate(180deg);opacity:0}}
+    @keyframes dh-hide{to{visibility:hidden}}
+    @media(prefers-reduced-motion:reduce){.difference-holiday{display:none!important}}
+    </style>""",unsafe_allow_html=True)
+    st.markdown('<div class="difference-holiday" aria-hidden="true">'+''.join(items)+'</div>',unsafe_allow_html=True)
 
 # ======================================================
 # CSS + BACKGROUND
@@ -392,6 +436,12 @@ if not st.session_state.logged_in:
                 )
 
     st.stop()
+# Празничният ефект се визуализира само след съществуващия вход.
+try:
+    difference_holiday_animation(difference_holiday_setting())
+except Exception:
+    pass
+
 # ======================================================
 # HELPERS
 # ======================================================
@@ -3601,6 +3651,27 @@ elif st.session_state.page == "Админ":
                         "Източници: " + " | ".join(source_log)
                     )
 
+
+    # Последна настройка в съществуващия Админ панел.
+    st.divider()
+    st.subheader("🎉 Празнични ефекти")
+    try:
+        active_effect=difference_holiday_setting()
+        effect_keys=list(DIFF_HOLIDAYS)
+        chosen_effect=st.radio(
+            "Избери празнична анимация",
+            effect_keys,
+            index=effect_keys.index(active_effect),
+            format_func=lambda item:DIFF_HOLIDAYS[item],
+            key="difference_holiday_radio",
+        )
+        if st.button("💾 Запази празничния ефект",key="difference_holiday_save"):
+            difference_holiday_setting(chosen_effect)
+            st.success("Празничният ефект е запазен за всички потребители.")
+            st.rerun()
+        st.caption("Анимацията се изпълнява два пъти и не пречи на работата с разликите.")
+    except Exception as exc:
+        st.error(f"Празничните настройки не са достъпни: {exc}")
 
 # ======================================================
 # PAGE: STATISTICS
