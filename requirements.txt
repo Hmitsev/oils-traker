@@ -3,3 +3,4 @@ pandas
 openpyxl
 sqlalchemy
 psycopg[binary]
+psycopg2-binary
