@@ -224,6 +224,7 @@ def difference_holiday_animation(effect):
 # CSS + BACKGROUND
 # ======================================================
 
+@st.cache_data(show_spinner=False)
 def get_base64_image(file_path):
 
     with open(file_path, "rb") as image_file:
@@ -2374,13 +2375,15 @@ st.markdown("</div>", unsafe_allow_html=True)
 # GLOBAL DATA
 # ======================================================
 
-differences_df = st.session_state.differences_df.copy()
+differences_df = st.session_state.differences_df
 
 # ======================================================
 # PAGE: DIFFERENCES
 # ======================================================
 
-if st.session_state.page == "Разлики":
+@st.fragment
+def render_differences_fast_selection():
+    differences_df = st.session_state.differences_df.copy()
 
     # ==================================================
     # SEARCH
@@ -3074,6 +3077,11 @@ if st.session_state.page == "Разлики":
 # ======================================================
 # PAGE: NEW CLAIMS
 # ======================================================
+
+
+
+if st.session_state.page == "Разлики":
+    render_differences_fast_selection()
 
 elif st.session_state.page == "New Claims":
 
