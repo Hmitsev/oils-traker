@@ -88,6 +88,19 @@ DIFFERENCES_COLUMNS = [
     "Допълнителен коментар",
 ]
 
+# Празни визуални колони за Excel-подобно подреждане.
+# Не участват в PostgreSQL, импорт или изчисления.
+DISPLAY_SPACERS = {"Ref. Number SUPPLIER": "Празна L", "Стойност тотал от Нави": "Празна S"}
+def with_display_spacers(df):
+    df = df.copy()
+    for preceding, spacer in DISPLAY_SPACERS.items():
+        if preceding in df.columns and spacer not in df.columns:
+            df.insert(df.columns.get_loc(preceding) + 1, spacer, "")
+    return df
+
+def without_display_spacers(df):
+    return df.drop(columns=list(DISPLAY_SPACERS.values()), errors="ignore")
+
 STATUS_OPTIONS = [
     "",
     "Нова",
@@ -2392,6 +2405,8 @@ if st.session_state.page == "Разлики":
         st.session_state["main_search"] = ""
         st.session_state["filter_diff_status"] = "Всички"
         st.session_state["filter_vendor_no"] = "Всички"
+        st.session_state["filter_supplier_name"] = "Всички"
+        st.session_state["filter_submission_date"] = "Всички"
         st.session_state["filter_central_status"] = "Всички"
 
     # ==================================================
@@ -2492,6 +2507,21 @@ if st.session_state.page == "Разлики":
             key="filter_vendor_no"
         )
 
+    # Допълнителни филтри, приложими едновременно за плюсове и минуси.
+    supplier_options = sorted(x for x in differences_df["Доставчик"].fillna("").astype(str).str.strip().unique() if x)
+    date_options = sorted(
+        (x for x in differences_df["Дата на подаване"].fillna("").astype(str).str.strip().unique() if x),
+        key=lambda x: (pd.to_datetime(x, dayfirst=True, errors="coerce") is pd.NaT, pd.to_datetime(x, dayfirst=True, errors="coerce")),
+        reverse=True,
+    )
+    for key, options in (("filter_supplier_name", supplier_options), ("filter_submission_date", date_options)):
+        if st.session_state.get(key, "Всички") not in ["Всички"] + options:
+            st.session_state[key] = "Всички"
+    sf1, sf2 = st.columns(2)
+    with sf1:
+        supplier_filter = st.selectbox("🏢 Доставчик", ["Всички"] + supplier_options, key="filter_supplier_name")
+    with sf2:
+        submission_date_filter = st.selectbox("📅 Дата на подаване", ["Всички"] + date_options, key="filter_submission_date")
     with f4:
         st.write("")
         st.write("")
@@ -2512,6 +2542,8 @@ if st.session_state.page == "Разлики":
         or diff_status_filter != "Всички"
         or vendor_filter != "Всички"
         or central_status_filter != "Всички"
+        or supplier_filter != "Всички"
+        or submission_date_filter != "Всички"
     )
 
     st.session_state["filtered_mode"] = filters_active
@@ -2547,6 +2579,10 @@ if st.session_state.page == "Разлики":
             .eq(central_status_filter)
         ]
 
+    if supplier_filter != "Всички":
+        view_df = view_df[view_df["Доставчик"].fillna("").astype(str).str.strip().eq(supplier_filter)]
+    if submission_date_filter != "Всички":
+        view_df = view_df[view_df["Дата на подаване"].fillna("").astype(str).str.strip().eq(submission_date_filter)]
     if search.strip():
         search_value = search.strip().lower()
 
@@ -2581,7 +2617,7 @@ if st.session_state.page == "Разлики":
         .tolist()
     )
 
-    display_df_for_editor = display_df.copy()
+    display_df_for_editor = with_display_spacers(display_df)
 
     if "✅ Избор" not in display_df_for_editor.columns:
         display_df_for_editor.insert(
@@ -2595,7 +2631,7 @@ if st.session_state.page == "Разлики":
         use_container_width=True,
         hide_index=True,
         num_rows="dynamic",
-        disabled=["id"],
+        disabled=["id", "Празна L", "Празна S"],
         column_config={
             "✅ Избор": st.column_config.CheckboxColumn(
                 "✅ Избор",
@@ -2628,7 +2664,7 @@ if st.session_state.page == "Разлики":
     ].copy()
 
     edited_data_df = edited_df.drop(
-        columns=["✅ Избор"],
+        columns=["✅ Избор", "Празна L", "Празна S"],
         errors="ignore"
     ).copy()
 
@@ -2896,7 +2932,7 @@ if st.session_state.page == "Разлики":
             excel_buffer,
             engine="openpyxl"
         ) as writer:
-            export_df.to_excel(
+            with_display_spacers(export_df).to_excel(
                 writer,
                 index=False,
                 sheet_name="Differences"
@@ -2941,11 +2977,11 @@ if st.session_state.page == "Разлики":
                     for col in DIFFERENCES_COLUMNS
                 }
 
-                for i, value in enumerate(values):
-                    if i < len(DIFFERENCES_COLUMNS):
-                        row[
-                            DIFFERENCES_COLUMNS[i]
-                        ] = value.strip()
+                # 27 Excel колони с празни L и S или старите 25 колони.
+                pasted_columns = list(with_display_spacers(pd.DataFrame(columns=DIFFERENCES_COLUMNS)).columns) if len(values) >= len(DIFFERENCES_COLUMNS) + 2 else DIFFERENCES_COLUMNS
+                for col, value in zip(pasted_columns, values):
+                    if col in row:
+                        row[col] = value.strip()
 
                 rows.append(row)
 
