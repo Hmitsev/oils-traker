@@ -127,7 +127,6 @@ def quote_postgres_identifier(name):
     return '"' + str(name).replace('"', '""') + '"'
 
 
-@st.cache_resource(show_spinner=False)
 def ensure_postgres_table():
 
     engine = get_engine()
@@ -160,22 +159,12 @@ def ensure_postgres_table():
 
         # Добавя всяка липсваща колона.
         for column_name in DIFFERENCES_COLUMNS:
-
             if column_name in existing_columns:
                 continue
-
-            quoted_column = quote_postgres_identifier(
-                column_name
-            )
-
-            conn.execute(
-                text(
-                    f"""
-                    ALTER TABLE differences
-                    ADD COLUMN {quoted_column} TEXT
-                    """
-                )
-            )
+            quoted_column = quote_postgres_identifier(column_name)
+            conn.execute(text(
+                f"ALTER TABLE differences ADD COLUMN IF NOT EXISTS {quoted_column} TEXT"
+            ))
 
 
 ensure_postgres_table()
