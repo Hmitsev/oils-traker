@@ -1,0 +1,4036 @@
+
+import base64
+import os
+import re
+import io
+import hashlib
+import sqlite3
+from sqlalchemy import create_engine, text
+from datetime import datetime
+
+import pandas as pd
+import streamlit as st
+import zipfile
+import csv
+import html
+# ======================================================
+# APP CONFIG
+# ======================================================
+
+st.set_page_config(
+    page_title="Differences Portal Inter Cars",
+    page_icon="📦",
+    layout="wide",
+    initial_sidebar_state="collapsed"
+)
+
+
+# ======================================================
+# FILES / CONSTANTS
+# ======================================================
+
+MASTER_DB_FILE = "master_database.csv"
+
+# Основен CSV backup на таблицата Разлики
+DIFFERENCES_DB_FILE = "differences_database.csv"
+
+# Допълнителен авариен CSV backup
+DIFFERENCES_BACKUP_FILE = "differences_database_backup.csv"
+
+# SQLite база
+DB_FILE = "differences.db"
+
+# ======================================================
+# POSTGRESQL
+# ======================================================
+
+@st.cache_resource
+def get_engine():
+    return create_engine(
+        st.secrets["DATABASE_URL"],
+        pool_pre_ping=True
+    )
+    
+MASTER_REQUIRED_COLUMNS = [
+    "Доставчик",
+    "Vendor No",
+    "Вътрешен номер",
+    "Активен номер",
+    "Ref. Number SUPPLIER",
+    "Price",
+]
+
+DIFFERENCES_COLUMNS = [
+    "Склад за дост.",
+    "Доставчик",
+    "Vendor No",
+    "Начин на подаване",
+    "Номер прием",
+    "Вътрешен номер",
+    "Активен номер",
+    "Delivery No",
+    "Invoice No",
+    "Invoice Date",
+    "Ref. Number SUPPLIER",
+    "Price",
+    "QTY",
+    "Received QTY",
+    "Difference",
+    "Diff Status",
+    "Стойност тотал от Нави",
+    "Дата на подаване",
+    "СТАТУС - Попълва се от централата!",
+    "№ документа за разлики",
+    "Дата на обработка на докумнет",
+    "Receipt Date",
+    "Brand",
+    "PM Responsible",
+    "Допълнителен коментар",
+]
+
+# Празни визуални колони за Excel-подобно подреждане.
+# Не участват в PostgreSQL, импорт или изчисления.
+DISPLAY_SPACERS = {"Ref. Number SUPPLIER": "Празна L", "Стойност тотал от Нави": "Празна S"}
+def with_display_spacers(df):
+    df = df.copy()
+    for preceding, spacer in DISPLAY_SPACERS.items():
+        if preceding in df.columns and spacer not in df.columns:
+            df.insert(df.columns.get_loc(preceding) + 1, spacer, "")
+    return df
+
+def without_display_spacers(df):
+    return df.drop(columns=list(DISPLAY_SPACERS.values()), errors="ignore")
+
+STATUS_OPTIONS = [
+    "",
+    "Нова",
+    "Подадена",
+    "Разлика под 50лв.",
+    "Получено КИ",
+    "Получено ДИ/фактура",
+    "Изтекъл срок за подаване",
+    "МАСЛА - обработва се от РМ",
+    "За доуточняване",
+    "одобрена от доставчика, чака документ",
+    "Отказани",
+    "Анулирана",
+    "За връщане или върнато",
+]
+
+# ======================================================
+# POSTGRESQL TABLE STRUCTURE
+# ======================================================
+
+def quote_postgres_identifier(name):
+    return '"' + str(name).replace('"', '""') + '"'
+
+
+def ensure_postgres_table():
+
+    engine = get_engine()
+
+    with engine.begin() as conn:
+
+        # Създава таблицата, ако още не съществува.
+        conn.execute(
+            text("""
+                CREATE TABLE IF NOT EXISTS differences (
+                    id BIGSERIAL PRIMARY KEY
+                )
+            """)
+        )
+
+        # Проверява кои колони вече съществуват.
+        existing_columns_result = conn.execute(
+            text("""
+                SELECT column_name
+                FROM information_schema.columns
+                WHERE table_schema = 'public'
+                  AND table_name = 'differences'
+            """)
+        )
+
+        existing_columns = {
+            row[0]
+            for row in existing_columns_result
+        }
+
+        # Добавя всяка липсваща колона.
+        for column_name in DIFFERENCES_COLUMNS:
+
+            if column_name in existing_columns:
+                continue
+
+            quoted_column = quote_postgres_identifier(
+                column_name
+            )
+
+            conn.execute(
+                text(
+                    f"""
+                    ALTER TABLE differences
+                    ADD COLUMN {quoted_column} TEXT
+                    """
+                )
+            )
+
+
+ensure_postgres_table()
+
+# Празнични ефекти: отделна таблица в съществуващия PostgreSQL.
+DIFF_HOLIDAYS={
+    "off":"🚫 Изключени", "snow":"❄️ Коледа: снежинки",
+    "march":"🔴⚪ Март: мартеници", "liberation":"🇧🇬 3 март: трибагреник",
+    "easter":"🐰🌼🧺🐥🥚 Великден",
+}
+
+def difference_holiday_setting(new_effect=None):
+    with get_engine().begin() as conn:
+        conn.execute(text("""CREATE TABLE IF NOT EXISTS difference_holiday_settings (
+            id SMALLINT PRIMARY KEY, effect VARCHAR(20) NOT NULL DEFAULT 'off',
+            updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())"""))
+        conn.execute(text("INSERT INTO difference_holiday_settings(id,effect) VALUES(1,'off') ON CONFLICT(id) DO NOTHING"))
+        if new_effect is not None:
+            if new_effect not in DIFF_HOLIDAYS:
+                raise ValueError("Невалиден празничен ефект")
+            conn.execute(text("UPDATE difference_holiday_settings SET effect=:effect,updated_at=NOW() WHERE id=1"),{"effect":new_effect})
+        effect=conn.execute(text("SELECT effect FROM difference_holiday_settings WHERE id=1")).scalar()
+    return effect if effect in DIFF_HOLIDAYS else "off"
+
+def difference_holiday_animation(effect):
+    symbols={"snow":["❄️"],"march":["🔴","⚪"],"liberation":["🇧🇬"],
+             "easter":["🐰","🌼","🧺","🐥","🥚"]}
+    if effect not in symbols:
+        return
+    items=[]
+    for i in range(18):
+        symbol=symbols[effect][i%len(symbols[effect])]
+        x=(i*47+11+i*i*7)%96
+        delay=(i*11%31)/10
+        duration=5.5+(i*13%24)/10
+        size=18+(i*7%17)
+        drift=(-1 if i%2 else 1)*(15+(i*17%58))
+        items.append(f'<span style="--x:{x}%;--delay:{delay}s;--duration:{duration}s;--size:{size}px;--drift:{drift}px">{html.escape(symbol)}</span>')
+    st.markdown("""<style>
+    .difference-holiday{position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:9999;animation:dh-hide 0s linear 20s forwards}
+    .difference-holiday span{position:absolute;display:block;top:-10vh;left:var(--x);width:max-content;white-space:nowrap;font-size:var(--size);opacity:0;animation:dh-fall var(--duration) linear var(--delay) 2 both}
+    @keyframes dh-fall{0%{transform:translate(0,-5vh) rotate(0);opacity:0}15%{opacity:.9}80%{opacity:.85}100%{transform:translate(var(--drift),112vh) rotate(180deg);opacity:0}}
+    @keyframes dh-hide{to{visibility:hidden}}
+    @media(prefers-reduced-motion:reduce){.difference-holiday{display:none!important}}
+    </style>""",unsafe_allow_html=True)
+    st.markdown('<div class="difference-holiday" aria-hidden="true">'+''.join(items)+'</div>',unsafe_allow_html=True)
+
+# ======================================================
+# CSS + BACKGROUND
+# ======================================================
+
+def get_base64_image(file_path):
+
+    with open(file_path, "rb") as image_file:
+        encoded = base64.b64encode(
+            image_file.read()
+        ).decode()
+
+    return encoded
+
+
+bg_image = get_base64_image("background.webp")
+
+st.markdown(
+    f"""
+<style>
+
+/* ===========================
+   BACKGROUND
+   =========================== */
+
+.stApp {{
+    background-image: url("data:image/webp;base64,{bg_image}");
+    background-size: cover;
+    background-position: center;
+    background-repeat: no-repeat;
+    background-attachment: fixed;
+}}
+
+.stApp::before {{
+    content: "";
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.50);
+    pointer-events: none;
+    z-index: 0;
+}}
+
+.block-container {{
+    position: relative;
+    z-index: 1;
+
+    padding-top: 0.8rem;
+    padding-left: 1.8rem;
+    padding-right: 1.8rem;
+    max-width: 100%;
+}}
+
+[data-testid="stHeader"] {{
+    background: rgba(255,255,255,0);
+}}
+
+.portal-header {{
+    width: 100%;
+    border-bottom: 4px solid #111;
+    padding-bottom: 18px;
+    margin-bottom: 18px;
+}}
+
+.logo-box {{
+    border: 3px solid #111;
+    height: 86px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 800;
+    font-size: 18px;
+    background: rgba(255,255,255,0.92);
+}}
+
+.title-box {{
+
+    width: 100%;
+
+    border: 4px solid #111;
+
+    height: 86px;
+
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    font-weight: 900;
+    font-size: 34px;
+
+    letter-spacing: 2px;
+
+    color: #6b0000;
+
+    background: linear-gradient(
+        180deg,
+        rgba(255,255,255,0.75) 0%,
+        rgba(220,220,220,0.65) 50%,
+        rgba(180,180,180,0.55) 100%
+    );
+
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+
+    box-shadow:
+        inset 0 1px 0 rgba(255,255,255,0.8),
+        inset 0 -1px 0 rgba(0,0,0,0.12);
+
+    text-shadow:
+        0 1px 1px rgba(255,255,255,0.3);
+}}
+.menu-wrapper {{
+    border: 4px solid #111;
+    padding: 18px;
+    margin-bottom: 22px;
+    background: rgba(255,255,255,0.92);
+}}
+
+.stButton > button {{
+    width: 100%;
+    min-height: 60px;
+    border: 3px solid #111;
+    border-radius: 0px;
+    background: rgba(255,255,255,0.94);
+    color: #111111;
+    font-weight: 900;
+    font-size: 16px;
+}}
+
+.stButton > button:hover {{
+    border: 3px solid #ff4b4b;
+    color: #ff4b4b;
+    background: #fff7f7;
+}}
+
+.info-box {{
+    border-left: 6px solid #111;
+    background: rgba(255,255,255,0.88);
+    padding: 14px 18px;
+    margin-bottom: 16px;
+}}
+
+.section-title {{
+    font-size: 26px;
+    font-weight: 900;
+    margin-top: 10px;
+    margin-bottom: 10px;
+}}
+
+.small-muted {{
+    color: #444;
+    font-size: 13px;
+}}
+
+hr {{
+    margin-top: 12px;
+    margin-bottom: 16px;
+}}
+
+</style>
+""",
+    unsafe_allow_html=True
+)
+# ======================================================
+# LOGIN SCREEN
+# ======================================================
+
+if "logged_in" not in st.session_state:
+    st.session_state.logged_in = False
+    
+
+if not st.session_state.logged_in:
+
+    st.markdown("<br><br>", unsafe_allow_html=True)
+
+    left, center, right = st.columns([2, 1.2, 2])
+
+    with center:
+
+        st.markdown(
+            """
+            <div style="
+                background: rgba(255,255,255,0.92);
+                padding: 25px;
+                border: 3px solid #111;
+                text-align: center;
+                margin-top: 50px;
+            ">
+                <h1 style="
+                    color:#6b0000;
+                    margin-bottom:10px;
+                ">
+                    DIFFERENCES PORTAL
+                </h1>
+
+                
+            </div>
+            """,
+            unsafe_allow_html=True
+        )
+
+        st.write("")
+
+        with st.form("differences_login_form"):
+            username = st.text_input(
+                "User Name",
+                key="login_username"
+            )
+            password = st.text_input(
+                "Password",
+                type="password",
+                key="login_password"
+            )
+            login_pressed = st.form_submit_button(
+                "🔐 ВХОД",
+                use_container_width=True
+            )
+
+        if login_pressed:
+            if (
+                username.strip().lower() == "differences"
+                and password == "differences2026"
+            ):
+                st.session_state.logged_in = True
+                st.rerun()
+            else:
+                st.error(
+                    "Грешен потребител или парола."
+                )
+
+    st.stop()
+# Празничният ефект се визуализира само след съществуващия вход.
+try:
+    difference_holiday_animation(difference_holiday_setting())
+except Exception:
+    pass
+
+# ======================================================
+# HELPERS
+# ======================================================
+
+def clean_text(value):
+    if pd.isna(value):
+        return ""
+
+    if isinstance(value, float):
+        if value.is_integer():
+            return str(int(value))
+        return str(value).strip()
+
+    if isinstance(value, int):
+        return str(value)
+
+    value = str(value)
+    value = value.replace("\n", " ").replace("\r", " ")
+    value = re.sub(r"\s+", " ", value)
+    return value.strip()
+
+
+def normalize_key(value):
+    value = clean_text(value)
+    value = value.upper()
+    value = value.replace(" ", "")
+    value = value.replace(".", "")
+    value = value.replace("-", "")
+    value = value.replace("/", "")
+    return value
+
+
+def normalize_columns(df):
+    df = df.copy()
+    df.columns = [clean_text(c) for c in df.columns]
+    return df
+
+
+def clean_dataframe_as_text(df):
+    df = df.copy()
+    for col in df.columns:
+        df[col] = df[col].map(clean_text)
+    return df
+# ======================================================
+# SQLITE
+# ======================================================
+
+def get_connection():
+    conn = sqlite3.connect(
+        DB_FILE,
+        timeout=30,
+        check_same_thread=False
+    )
+
+    try:
+        conn.execute("PRAGMA journal_mode=WAL")
+        conn.execute("PRAGMA busy_timeout=30000")
+    except Exception:
+        pass
+
+    return conn
+
+
+def ensure_differences_table(conn):
+    cursor = conn.cursor()
+
+    columns_sql = ", ".join(
+        [f'"{col}" TEXT' for col in DIFFERENCES_COLUMNS]
+    )
+
+    cursor.execute(
+        f"""
+        CREATE TABLE IF NOT EXISTS differences (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            {columns_sql}
+        )
+        """
+    )
+
+    conn.commit()
+
+    table_info = pd.read_sql(
+        "PRAGMA table_info(differences)",
+        conn
+    )
+
+    existing_columns = table_info["name"].tolist()
+
+    for col in DIFFERENCES_COLUMNS:
+        if col not in existing_columns:
+            cursor.execute(
+                f'ALTER TABLE differences ADD COLUMN "{col}" TEXT'
+            )
+
+    conn.commit()
+
+
+def prepare_differences_dataframe(df, keep_id=True):
+    if df is None:
+        df = pd.DataFrame(columns=DIFFERENCES_COLUMNS)
+
+    df = df.copy()
+    df = df.loc[:, ~df.columns.duplicated()].copy()
+    df = df.fillna("")
+
+    for col in DIFFERENCES_COLUMNS:
+        if col not in df.columns:
+            df[col] = ""
+
+    if keep_id and "id" in df.columns:
+        df = df[["id"] + DIFFERENCES_COLUMNS]
+    else:
+        df = df[DIFFERENCES_COLUMNS]
+
+    df = clean_dataframe_as_text(df)
+
+    return df
+
+
+# Минимален безопасен брой редове
+MIN_SAFE_ROWS = 20
+
+def write_differences_csv_backups(df):
+
+    if df is None or len(df) < MIN_SAFE_ROWS:
+        st.error(
+            f"🚨 Блокиран backup! Опит за запис на само {len(df) if df is not None else 0} реда."
+        )
+        return
+
+    backup_df = prepare_differences_dataframe(
+        df,
+        keep_id=True
+    )
+
+    backup_df.to_csv(
+        DIFFERENCES_DB_FILE,
+        index=False,
+        encoding="utf-8-sig"
+    )
+
+    backup_df.to_csv(
+        DIFFERENCES_BACKUP_FILE,
+        index=False,
+        encoding="utf-8-sig"
+    )
+
+
+def read_differences_csv_backup():
+    backup_sources = [
+        DIFFERENCES_DB_FILE,
+        DIFFERENCES_BACKUP_FILE
+    ]
+
+    best_df = pd.DataFrame(columns=DIFFERENCES_COLUMNS)
+
+    for file in backup_sources:
+        if not os.path.exists(file):
+            continue
+
+        try:
+            df = pd.read_csv(
+                file,
+                dtype=str,
+                keep_default_na=False,
+                encoding="utf-8-sig"
+            )
+
+            df = prepare_differences_dataframe(
+                df,
+                keep_id=True
+            )
+
+            if len(df) >= len(best_df):
+                best_df = df.copy()
+
+        except Exception:
+            continue
+
+    return best_df
+
+
+def restore_sqlite_from_dataframe(df):
+    if df is None:
+        return
+
+    restore_df = prepare_differences_dataframe(
+        df,
+        keep_id=False
+    )
+
+    conn = get_connection()
+
+    try:
+        conn.execute("DROP TABLE IF EXISTS differences")
+        ensure_differences_table(conn)
+
+        if not restore_df.empty:
+            restore_df.to_sql(
+                "differences",
+                conn,
+                if_exists="append",
+                index=False
+            )
+
+        conn.commit()
+
+    finally:
+        conn.close()
+
+
+@st.cache_data
+def load_cross_reference_lookup():
+
+    cross_lookup = {}
+
+    csv_files = [
+        "cross_ref_1.zip",
+        "cross_ref_2.zip",
+        "cross_ref_3.zip"
+    ]
+
+    for file in csv_files:
+
+        if not os.path.exists(file):
+            continue
+
+        try:
+            df = pd.read_csv(
+                file,
+                dtype=str,
+                keep_default_na=False,
+                encoding="utf-8-sig",
+                usecols=lambda column: column in ("Item No.", "Cross-Reference No."),
+            )
+
+        except Exception:
+            continue
+
+        if "Item No." not in df.columns:
+            continue
+
+        if "Cross-Reference No." not in df.columns:
+            continue
+
+        # Само нужните две колони вече са прочетени от архива.
+
+        df["Item No."] = df["Item No."].map(normalize_key)
+
+        df["Cross-Reference No."] = (
+            df["Cross-Reference No."].map(clean_text)
+        )
+
+        df = df[
+            (df["Item No."].astype(str).str.strip() != "") &
+            (df["Cross-Reference No."].astype(str).str.strip() != "")
+        ]
+
+        cross_lookup.update(
+            dict(
+                zip(
+                    df["Item No."],
+                    df["Cross-Reference No."]
+                )
+            )
+        )
+
+
+    return cross_lookup
+
+
+# ======================================================
+# PRICE LOOKUP
+# ======================================================
+
+@st.cache_data
+def load_price_lookup():
+    price_lookup = {}
+
+    price_sources = [
+        "price.zip",
+        "price.csv",
+        "Current_Prices.csv",
+        "Item No_,Current Purchase Price.txt",
+        "Current_Prices1.txt",
+    ]
+
+    def add_price_row(item_no, price):
+        item_no = normalize_key(item_no)
+        price = clean_text(price)
+
+        if item_no != "" and price != "":
+            price_lookup[item_no] = price
+
+    def parse_price_line(line):
+        line = clean_text(line)
+
+        if line == "":
+            return
+
+        # Пропускаме header, ако има такъв
+        lower_line = line.lower()
+        if "item no" in lower_line and "current purchase price" in lower_line:
+            return
+
+        # Основен формат:
+        # "G0W88Z","46,45"
+        try:
+            reader = csv.reader([line], delimiter=",", quotechar='"')
+            parts = next(reader)
+
+            if len(parts) >= 2:
+                item_no = parts[0]
+                price = parts[1]
+                add_price_row(item_no, price)
+                return
+        except Exception:
+            pass
+
+        # Backup логика, ако csv.reader не успее
+        if '","' in line:
+            parts = line.split('","', 1)
+            if len(parts) == 2:
+                item_no = parts[0].replace('"', "")
+                price = parts[1].replace('"', "")
+                add_price_row(item_no, price)
+                return
+
+    try:
+        used_source = ""
+
+        # 1) Първо търсим ZIP
+        for file in price_sources:
+            if not os.path.exists(file):
+                continue
+
+            if file.lower().endswith(".zip"):
+                used_source = file
+
+                with zipfile.ZipFile(file, "r") as z:
+                    inner_files = [
+                        name for name in z.namelist()
+                        if not name.endswith("/")
+                        and (
+                            name.lower().endswith(".csv")
+                            or name.lower().endswith(".txt")
+                        )
+                    ]
+
+                    if not inner_files:
+                        continue
+
+                    # Взимаме първия CSV/TXT файл вътре в ZIP-а
+                    inner_file = inner_files[0]
+
+                    with z.open(inner_file) as f:
+                        for raw_line in f:
+                            try:
+                                line = raw_line.decode("utf-8-sig")
+                            except Exception:
+                                try:
+                                    line = raw_line.decode("cp1251")
+                                except Exception:
+                                    line = raw_line.decode("latin1", errors="ignore")
+
+                            parse_price_line(line)
+
+                break
+
+        # 2) Ако няма ZIP или не е напълнил lookup, пробваме директни файлове
+        if not price_lookup:
+            for file in price_sources:
+                if not os.path.exists(file):
+                    continue
+
+                if file.lower().endswith(".zip"):
+                    continue
+
+                used_source = file
+
+                try:
+                    with open(file, "r", encoding="utf-8-sig", errors="ignore") as f:
+                        for line in f:
+                            parse_price_line(line)
+                except Exception:
+                    with open(file, "r", encoding="cp1251", errors="ignore") as f:
+                        for line in f:
+                            parse_price_line(line)
+
+                if price_lookup:
+                    break
+
+
+    except Exception as e:
+        st.error(f"PRICE ERROR: {e}")
+
+    return price_lookup
+
+
+def get_excel_files():
+
+    files = []
+
+    for file in os.listdir("."):
+
+        if file.startswith("~$"):
+            continue
+
+        if file.lower().endswith(".xlsx"):
+            files.append(file)
+
+    return files
+
+
+def find_sheet_with_columns(excel_file, required_columns):
+
+    try:
+        xls = pd.ExcelFile(
+            excel_file,
+            engine="openpyxl"
+        )
+
+    except Exception:
+        return None, None
+
+    for sheet in xls.sheet_names:
+
+        try:
+            df = pd.read_excel(
+                excel_file,
+                sheet_name=sheet,
+                dtype=object,
+                engine="openpyxl"
+            )
+
+            df = normalize_columns(df)
+
+            if all(col in df.columns for col in required_columns):
+                return sheet, df
+
+        except Exception:
+            continue
+
+    return None, None
+def build_master_database_from_excels():
+    all_master_rows = []
+    source_log = []
+
+    excel_files = get_excel_files()
+
+    for file in excel_files:
+        sheet, df = find_sheet_with_columns(file, MASTER_REQUIRED_COLUMNS)
+
+        if df is None:
+            continue
+
+        df = df[MASTER_REQUIRED_COLUMNS].copy()
+        df = clean_dataframe_as_text(df)
+
+        df = df[
+            (df["Вътрешен номер"].astype(str).str.strip() != "") |
+            (df["Активен номер"].astype(str).str.strip() != "")
+        ]
+
+        df["source_file"] = file
+        df["source_sheet"] = sheet
+
+        all_master_rows.append(df)
+        source_log.append(f"{file} / {sheet}")
+
+    if not all_master_rows:
+        empty = pd.DataFrame(
+            columns=MASTER_REQUIRED_COLUMNS + ["source_file", "source_sheet"]
+        )
+        return empty, source_log
+
+    master = pd.concat(all_master_rows, ignore_index=True)
+    master = clean_dataframe_as_text(master)
+
+    master["_key_internal"] = master["Вътрешен номер"].map(normalize_key)
+    master["_key_active"] = master["Активен номер"].map(normalize_key)
+    master["_dedupe_key"] = (
+        master["_key_internal"] + "||" + master["_key_active"]
+    )
+
+    master = master.drop_duplicates(
+        subset=["_dedupe_key"],
+        keep="first"
+    )
+
+    master = master.drop(
+        columns=["_key_internal", "_key_active", "_dedupe_key"]
+    )
+
+    master = master.reset_index(drop=True)
+
+    return master, source_log
+
+
+def save_master_database(df):
+    df = df.copy()
+
+    for col in MASTER_REQUIRED_COLUMNS:
+        if col not in df.columns:
+            df[col] = ""
+
+    ordered_cols = (
+        MASTER_REQUIRED_COLUMNS
+        + [c for c in df.columns if c not in MASTER_REQUIRED_COLUMNS]
+    )
+
+    df = df[ordered_cols]
+    df = clean_dataframe_as_text(df)
+    df.to_csv(MASTER_DB_FILE, index=False, encoding="utf-8-sig")
+
+
+def load_master_database():
+    if os.path.exists(MASTER_DB_FILE):
+        df = pd.read_csv(
+            MASTER_DB_FILE,
+            dtype=str,
+            keep_default_na=False
+        )
+
+        df = clean_dataframe_as_text(df)
+
+        for col in MASTER_REQUIRED_COLUMNS:
+            if col not in df.columns:
+                df[col] = ""
+
+        return df
+
+    master, _ = build_master_database_from_excels()
+    save_master_database(master)
+    return master
+
+
+# ======================================================
+# POSTGRESQL SAVE / LOAD / DELETE
+# ======================================================
+
+def save_differences_database(df):
+
+    if df is None:
+        st.error(
+            "Записът е блокиран: няма подадена таблица."
+        )
+        st.stop()
+
+    df = df.copy()
+
+    df = df.loc[
+        :,
+        ~df.columns.duplicated()
+    ].copy()
+
+    # ==========================================
+    # ДОБАВЯНЕ НА ЛИПСВАЩИТЕ КОЛОНИ
+    # ==========================================
+
+    for col in DIFFERENCES_COLUMNS:
+
+        if col not in df.columns:
+            df[col] = ""
+
+    # ==========================================
+    # ПРЕМАХВАНЕ НА НАПЪЛНО ПРАЗНИТЕ РЕДОВЕ
+    # ==========================================
+
+    key_columns = [
+        "Вътрешен номер",
+        "Активен номер",
+        "Vendor No",
+        "Номер прием",
+        "Invoice No"
+    ]
+
+    df = df[
+        df[key_columns]
+        .fillna("")
+        .astype(str)
+        .apply(
+            lambda column:
+            column.str.strip()
+        )
+        .ne("")
+        .any(axis=1)
+    ].copy()
+    
+    # ==========================================
+    # ЗАЩИТА СРЕЩУ ЗАНУЛЯВАНЕ
+    # ==========================================
+
+    try:
+
+        with get_engine().connect() as conn:
+
+            current_rows = conn.execute(
+                text(
+                    "SELECT COUNT(*) FROM differences"
+                )
+            ).scalar()
+
+    except Exception:
+
+        current_rows = 0
+
+    new_rows = len(df)
+
+    is_filtered = st.session_state.get(
+        "filtered_mode",
+        False
+    )
+
+    if (
+        not is_filtered
+        and current_rows >= MIN_SAFE_ROWS
+        and new_rows < current_rows * 0.5
+    ):
+
+        st.error(
+            f"🚨 БЛОКИРАН ЗАПИС!\n"
+            f"Редове в PostgreSQL: {current_rows}\n"
+            f"Редове за запис: {new_rows}"
+        )
+
+        st.stop()
+
+    # Празна таблица не трябва автоматично
+    # да изтрива или заменя PostgreSQL базата.
+
+    if df.empty:
+
+        if current_rows > 0:
+
+            st.error(
+                "🚨 БЛОКИРАН ЗАПИС! "
+                "Получена е празна таблица, "
+                "но PostgreSQL съдържа данни."
+            )
+
+            st.stop()
+
+        return {
+            "inserted": 0,
+            "updated": 0
+        }
+
+    # ==========================================
+    # ПОДГОТОВКА НА SQL
+    # ==========================================
+
+    quoted_columns = [
+        quote_postgres_identifier(col)
+        for col in DIFFERENCES_COLUMNS
+    ]
+
+    insert_columns_sql = ", ".join(
+        quoted_columns
+    )
+
+    insert_values_sql = ", ".join(
+        [
+            f":value_{index}"
+            for index in range(
+                len(DIFFERENCES_COLUMNS)
+            )
+        ]
+    )
+
+    update_set_sql = ", ".join(
+        [
+            (
+                f"{quote_postgres_identifier(col)} "
+                f"= :value_{index}"
+            )
+            for index, col
+            in enumerate(DIFFERENCES_COLUMNS)
+        ]
+    )
+
+    insert_sql = text(
+        f"""
+        INSERT INTO differences (
+            {insert_columns_sql}
+        )
+        VALUES (
+            {insert_values_sql}
+        )
+        """
+    )
+
+    update_sql = text(
+        f"""
+        UPDATE differences
+        SET {update_set_sql}
+        WHERE id = :row_id
+        """
+    )
+
+
+    inserted_count = 0
+    updated_count = 0
+
+    # ==========================================
+    # ЕДНА ТРАНЗАКЦИЯ ЗА ЦЕЛИЯ SAVE
+    # ==========================================
+
+    skipped_count = 0
+
+    try:
+
+        with get_engine().begin() as conn:
+
+            selected_columns_sql = ", ".join(
+                ["id"] +
+                [
+                    quote_postgres_identifier(col)
+                    for col in DIFFERENCES_COLUMNS
+                ]
+            )
+
+            existing_rows_result = conn.execute(
+                text(
+                    f"""
+                    SELECT {selected_columns_sql}
+                    FROM differences
+                    """
+                )
+            ).mappings().all()
+
+            existing_rows_by_id = {}
+
+            for existing_row in existing_rows_result:
+
+                existing_id = existing_row.get("id")
+
+                if existing_id is None:
+                    continue
+
+                existing_rows_by_id[
+                    int(existing_id)
+                ] = existing_row
+
+            for _, row in df.iterrows():
+
+                parameters = {}
+                current_values = {}
+
+                for index, col in enumerate(
+                    DIFFERENCES_COLUMNS
+                ):
+
+                    clean_value = clean_text(
+                        row.get(
+                            col,
+                            ""
+                        )
+                    )
+
+                    parameters[
+                        f"value_{index}"
+                    ] = clean_value
+
+                    current_values[col] = clean_value
+
+                row_id_text = clean_text(
+                    row.get(
+                        "id",
+                        ""
+                    )
+                )
+
+                row_id = None
+
+                if row_id_text not in [
+                    "",
+                    "None",
+                    "nan"
+                ]:
+
+                    try:
+
+                        row_id = int(
+                            float(row_id_text)
+                        )
+
+                    except Exception:
+
+                        row_id = None
+
+                if (
+                    row_id is not None
+                    and row_id in existing_rows_by_id
+                ):
+
+                    existing_row = (
+                        existing_rows_by_id[row_id]
+                    )
+
+                    row_changed = False
+
+                    for col in DIFFERENCES_COLUMNS:
+
+                        old_value = clean_text(
+                            existing_row.get(
+                                col,
+                                ""
+                            )
+                        )
+
+                        new_value = current_values[col]
+
+                        if old_value != new_value:
+
+                            row_changed = True
+                            break
+
+                    if not row_changed:
+
+                        skipped_count += 1
+                        continue
+
+                    update_parameters = (
+                        parameters.copy()
+                    )
+
+                    update_parameters[
+                        "row_id"
+                    ] = row_id
+
+                    result = conn.execute(
+                        update_sql,
+                        update_parameters
+                    )
+
+                    updated_count += (
+                        result.rowcount
+                    )
+
+                    continue
+
+                conn.execute(
+                    insert_sql,
+                    parameters
+                )
+
+                inserted_count += 1
+
+    except Exception as e:
+
+        st.error(
+            "Критична грешка при запис "
+            f"в PostgreSQL: "
+            f"{type(e).__name__}: {e}"
+        )
+
+        st.stop()
+    load_differences_database.clear()
+    return {
+        "inserted": inserted_count,
+        "updated": updated_count,
+        "skipped": skipped_count
+    }
+
+
+def load_differences_database_csv():
+
+    # Оставена е само за съвместимост
+    # със старите извиквания в приложението.
+    # Основният източник вече е PostgreSQL.
+
+    return load_differences_database()
+
+@st.cache_data(ttl=30)
+def load_differences_database():
+
+    try:
+
+        selected_columns = ", ".join(
+            [
+                "id"
+            ]
+            +
+            [
+                quote_postgres_identifier(col)
+                for col in DIFFERENCES_COLUMNS
+            ]
+        )
+
+        query = text(
+            f"""
+            SELECT
+                {selected_columns}
+            FROM differences
+            ORDER BY id
+            """
+        )
+
+        with get_engine().connect() as conn:
+
+            postgres_df = pd.read_sql(
+                query,
+                conn
+            )
+
+        postgres_df = (
+            prepare_differences_dataframe(
+                postgres_df,
+                keep_id=True
+            )
+        )
+
+        if "Vendor No" in postgres_df.columns:
+            postgres_df = postgres_df.sort_values(
+                by=["Vendor No", "Номер прием", "Вътрешен номер"],
+                kind="stable",
+                na_position="last"
+            )
+        if "Price" in postgres_df.columns:
+            postgres_df["Price"] = (
+                postgres_df["Price"]
+                .astype(str)
+                .str.strip()
+                .str.replace(".", ",", regex=False)
+            )
+        return postgres_df.reset_index(
+            drop=True
+        )
+
+    except Exception as e:
+
+        # КРИТИЧНО:
+        # При проблем с PostgreSQL НЕ връщаме
+        # празна таблица, защото това би изглеждало
+        # като валидна празна база.
+
+        st.error(
+            "Критична грешка при зареждане "
+            f"от PostgreSQL: {type(e).__name__}: {e}"
+        )
+
+        st.error(
+            "Данните не са занулени. "
+            "Приложението спира зареждането, "
+            "за да не запише празна таблица."
+        )
+
+        st.stop()
+
+
+def delete_differences_by_ids(
+    ids_to_delete
+):
+
+    clean_ids = []
+
+    for value in ids_to_delete:
+
+        value = clean_text(value)
+
+        if value in [
+            "",
+            "None",
+            "nan"
+        ]:
+            continue
+
+        try:
+
+            clean_ids.append(
+                int(
+                    float(value)
+                )
+            )
+
+        except Exception:
+
+            continue
+
+    clean_ids = sorted(
+        set(clean_ids)
+    )
+
+    if not clean_ids:
+        return 0
+
+    deleted_count = 0
+
+    delete_sql = text(
+        """
+        DELETE FROM differences
+        WHERE id = :row_id
+        """
+    )
+
+    try:
+
+        # Всички удаления са в една транзакция.
+        # При грешка транзакцията се връща назад.
+
+        with get_engine().begin() as conn:
+
+            for row_id in clean_ids:
+
+                result = conn.execute(
+                    delete_sql,
+                    {
+                        "row_id": row_id
+                    }
+                )
+
+                deleted_count += (
+                    result.rowcount
+                )
+
+    except Exception as e:
+
+        st.error(
+            "Критична грешка при изтриване "
+            f"от PostgreSQL: {type(e).__name__}: {e}"
+        )
+
+        st.stop()
+    load_differences_database.clear()
+    
+    return deleted_count
+
+# ======================================================
+# SQLITE ID MIGRATION
+# ======================================================
+
+def migrate_sqlite_add_id():
+
+    conn = get_connection()
+
+    try:
+
+        df = pd.read_sql(
+            "SELECT * FROM differences",
+            conn
+        )
+
+        df = df.loc[:, ~df.columns.duplicated()].copy()
+
+        if "id" in df.columns:
+            conn.close()
+            return "SQLite таблицата вече има ID колона."
+
+        for col in DIFFERENCES_COLUMNS:
+            if col not in df.columns:
+                df[col] = ""
+
+        df = df[DIFFERENCES_COLUMNS]
+
+        df = clean_dataframe_as_text(df)
+
+        conn.execute("DROP TABLE IF EXISTS differences")
+
+        columns_sql = ", ".join(
+            [f'"{col}" TEXT' for col in DIFFERENCES_COLUMNS]
+        )
+
+        conn.execute(
+            f"""
+            CREATE TABLE differences (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                {columns_sql}
+            )
+            """
+        )
+
+        df.to_sql(
+            "differences",
+            conn,
+            if_exists="append",
+            index=False
+        )
+
+        conn.commit()
+
+        conn.close()
+
+        return f"Добавена е ID колона. Мигрирани редове: {len(df)}"
+
+    except Exception as e:
+
+        conn.close()
+
+        return f"Грешка при ID миграция: {e}"
+
+
+def dataframe_hash(df):
+
+    if df is None or df.empty:
+        return "empty"
+
+    raw = df.to_csv(
+        index=False
+    ).encode(
+        "utf-8",
+        errors="ignore"
+    )
+
+    return hashlib.md5(raw).hexdigest()
+
+
+def safe_numeric(series):
+
+    return pd.to_numeric(
+        series.astype(str).str.replace(
+            ",",
+            ".",
+            regex=False
+        ),
+        errors="coerce"
+    ).fillna(0)
+
+def make_master_lookup(master_df):
+    lookup_internal = {}
+    lookup_active = {}
+
+    if master_df.empty:
+        return lookup_internal, lookup_active
+
+    for _, row in master_df.iterrows():
+        internal = normalize_key(row.get("Вътрешен номер", ""))
+        active = normalize_key(row.get("Активен номер", ""))
+
+        record = {
+            "Доставчик": clean_text(row.get("Доставчик", "")),
+            "Vendor No": clean_text(row.get("Vendor No", "")),
+            "Вътрешен номер": clean_text(row.get("Вътрешен номер", "")),
+            "Активен номер": clean_text(row.get("Активен номер", "")),
+            "Ref. Number SUPPLIER": clean_text(
+                row.get("Ref. Number SUPPLIER", "")
+            ),
+            "Price": clean_text(row.get("Price", "")),
+        }
+
+        if internal and internal not in lookup_internal:
+            lookup_internal[internal] = record
+
+        if active and active not in lookup_active:
+            lookup_active[active] = record
+
+    return lookup_internal, lookup_active
+
+
+def autofill_claims_from_master(claims_df, master_df):
+    claims_df = claims_df.copy()
+
+    for col in DIFFERENCES_COLUMNS:
+        if col not in claims_df.columns:
+            claims_df[col] = ""
+
+    claims_df = claims_df[DIFFERENCES_COLUMNS]
+    claims_df = clean_dataframe_as_text(claims_df)
+
+    lookup_internal, lookup_active = make_master_lookup(master_df)
+
+    filled_rows = []
+
+    for _, row in claims_df.iterrows():
+        row = row.copy()
+
+        internal_key = normalize_key(row.get("Вътрешен номер", ""))
+        active_key = normalize_key(row.get("Активен номер", ""))
+
+        match = None
+
+        if internal_key in lookup_internal:
+            match = lookup_internal[internal_key]
+        elif active_key in lookup_active:
+            match = lookup_active[active_key]
+
+        if match:
+            for field in [
+                "Доставчик",
+                "Vendor No",
+                "Вътрешен номер",
+                "Активен номер",
+                "Ref. Number SUPPLIER",
+                "Price",
+            ]:
+                if clean_text(row.get(field, "")) == "":
+                    row[field] = match.get(field, "")
+
+            row["Ref. Number SUPPLIER"] = match.get(
+                "Ref. Number SUPPLIER",
+                ""
+            )
+
+            row["Price"] = match.get("Price", "")
+
+        if clean_text(row.get("Склад за дост.", "")) == "":
+            row["Склад за дост."] = "B01"
+
+        if clean_text(row.get("Дата на подаване", "")) == "":
+            row["Дата на подаване"] = datetime.now().strftime("%d.%m.%Y")
+
+        if clean_text(row.get("СТАТУС - Попълва се от централата!", "")) == "":
+            row["СТАТУС - Попълва се от централата!"] = "Нова"
+
+        filled_rows.append(row)
+
+    result = pd.DataFrame(filled_rows)
+    result = result[DIFFERENCES_COLUMNS]
+    return result
+
+
+def read_new_claims_upload(uploaded_file):
+    """
+    Чете директно два листа от upload файла:
+
+    1) Sheet1
+       - съдържа основните данни от Нави
+       - Quantity = QTY по Нави
+
+    2) Разлики
+       - съдържа реалната разлика
+       - Quantity = Difference
+
+    Логика:
+    QTY = Sheet1 Quantity
+    Difference = Разлики Quantity
+    Received QTY = QTY + Difference
+
+    Ref. Number SUPPLIER:
+    Първо търси по Item No в cros.ref файловете.
+    Ако не намери - оставя Supplier Ref Num от Sheet1.
+
+    Начин на подаване:
+    Взима се от Sharepoint_Разлики_2026.xlsx по доставчик.
+    Ако няма намерена информация - остава празно.
+    """
+
+    try:
+        sheet1 = pd.read_excel(
+            uploaded_file,
+            sheet_name="Sheet1",
+            dtype=object,
+            engine="openpyxl"
+        )
+
+        diff_sheet = pd.read_excel(
+            uploaded_file,
+            sheet_name="Разлики",
+            dtype=object,
+            engine="openpyxl"
+        )
+
+    except Exception as e:
+        st.error(f"Грешка при четене на файла: {e}")
+        return pd.DataFrame(columns=DIFFERENCES_COLUMNS)
+
+    if sheet1.empty:
+        st.error("Sheet1 е празен.")
+        return pd.DataFrame(columns=DIFFERENCES_COLUMNS)
+
+    if diff_sheet.empty:
+        st.error("Sheet 'Разлики' е празен.")
+        return pd.DataFrame(columns=DIFFERENCES_COLUMNS)
+
+    sheet1 = normalize_columns(sheet1)
+    sheet1 = clean_dataframe_as_text(sheet1)
+
+    diff_sheet = normalize_columns(diff_sheet)
+    diff_sheet = clean_dataframe_as_text(diff_sheet)
+
+    # ==================================================
+    # CROSS REFERENCE LOOKUP
+    # ==================================================
+    cross_ref_lookup = load_cross_reference_lookup()
+
+    price_lookup = load_price_lookup()
+
+    # ==================================================
+    # SHAREPOINT LOOKUP - НАЧИН НА ПОДАВАНЕ
+    # ==================================================
+
+    submit_lookup = {}
+
+    try:
+        sharepoint_df = pd.read_excel(
+            "Sharepoint_Разлики_2026.xlsx",
+            dtype=str,
+            engine="openpyxl"
+        ).fillna("")
+
+        sharepoint_df = normalize_columns(sharepoint_df)
+
+        if (
+            "Name" in sharepoint_df.columns
+            and "линк към сайт или спец.бланка" in sharepoint_df.columns
+        ):
+            submit_lookup = dict(
+                zip(
+                    sharepoint_df["Name"]
+                    .astype(str)
+                    .str.strip()
+                    .str.upper(),
+                    sharepoint_df["линк към сайт или спец.бланка"]
+                    .astype(str)
+                )
+            )
+
+    except Exception:
+        submit_lookup = {}
+
+    required_sheet1_columns = [
+        "Location Code",
+        "Vendor Name",
+        "Buy-from Vendor No_",
+        "Receipt No",
+        "Item No",
+        "Active No",
+        "Delivery No",
+        "Invoice No",
+        "InvoiceDate",
+        "Supplier Ref Num",
+        "Price per Invoice",
+        "Quantity",
+        "Receipt Date",
+        "Brand",
+        "PM Responsible",
+    ]
+
+    required_diff_columns = [
+        "Вътрешен №",
+        "Активен №",
+        "Quantity",
+    ]
+
+    missing_sheet1 = [
+        col for col in required_sheet1_columns
+        if col not in sheet1.columns
+    ]
+
+    missing_diff = [
+        col for col in required_diff_columns
+        if col not in diff_sheet.columns
+    ]
+
+    if missing_sheet1:
+        st.error(
+            "В Sheet1 липсват колони: "
+            + ", ".join(missing_sheet1)
+        )
+        return pd.DataFrame(columns=DIFFERENCES_COLUMNS)
+
+    if missing_diff:
+        st.error(
+            "В sheet 'Разлики' липсват колони: "
+            + ", ".join(missing_diff)
+        )
+        return pd.DataFrame(columns=DIFFERENCES_COLUMNS)
+
+    # ==================================================
+    # LOOKUP ЗА DIFFERENCE ОТ SHEET "Разлики"
+    # Ключът задължително включва Номер прием, за да не се
+    # взема стара разлика за същия артикул от друг прием.
+    # ==================================================
+    from collections import defaultdict, deque
+
+    diff_lookup_receipt_full = defaultdict(deque)
+    diff_lookup_receipt_internal = defaultdict(deque)
+
+    for _, diff_row in diff_sheet.iterrows():
+        receipt = normalize_key(diff_row.get("Номер прием", ""))
+        internal = normalize_key(diff_row.get("Вътрешен №", ""))
+        active = normalize_key(diff_row.get("Активен №", ""))
+        qty = clean_text(diff_row.get("Quantity", ""))
+        if receipt and (internal or active):
+            diff_lookup_receipt_full[(receipt, internal, active)].append(qty)
+        if receipt and internal:
+            diff_lookup_receipt_internal[(receipt, internal)].append(qty)
+
+    def get_difference_for_row(row):
+        receipt = normalize_key(row.get("Receipt No", ""))
+        internal = normalize_key(row.get("Item No", ""))
+        active = normalize_key(row.get("Active No", ""))
+        full_key = (receipt, internal, active)
+        fallback_key = (receipt, internal)
+        if diff_lookup_receipt_full[full_key]:
+            value = diff_lookup_receipt_full[full_key].popleft()
+            if diff_lookup_receipt_internal[fallback_key]:
+                diff_lookup_receipt_internal[fallback_key].popleft()
+            return value
+        if diff_lookup_receipt_internal[fallback_key]:
+            return diff_lookup_receipt_internal[fallback_key].popleft()
+        return "0"
+
+    # ==================================================
+    # ОСНОВНА ТАБЛИЦА
+    # ==================================================
+
+    result = pd.DataFrame(columns=DIFFERENCES_COLUMNS)
+
+    result["Склад за дост."] = sheet1["Location Code"]
+
+    result["Доставчик"] = sheet1["Vendor Name"]
+
+    result["Vendor No"] = sheet1["Buy-from Vendor No_"]
+
+    result["Начин на подаване"] = result["Доставчик"].apply(
+        lambda x: submit_lookup.get(
+            str(x).strip().upper(),
+            ""
+        )
+    )
+
+    result["Номер прием"] = sheet1["Receipt No"]
+
+    result["Вътрешен номер"] = sheet1["Item No"]
+    
+    result["Вътрешен номер"].head(5).tolist()
+
+    result["Активен номер"] = sheet1["Active No"]
+
+    result["Delivery No"] = sheet1["Delivery No"]
+
+    result["Invoice No"] = sheet1["Invoice No"]
+
+    result["Invoice Date"] = sheet1["InvoiceDate"]
+
+    # ==================================================
+    # Ref. Number SUPPLIER
+    # ==================================================
+
+    fallback_supplier_ref = sheet1["Supplier Ref Num"].map(clean_text)
+
+    result["Ref. Number SUPPLIER"] = sheet1["Item No"].apply(
+        lambda x: cross_ref_lookup.get(
+            normalize_key(x),
+            ""
+        )
+    )
+
+    result["Ref. Number SUPPLIER"] = result[
+        "Ref. Number SUPPLIER"
+    ].where(
+        result["Ref. Number SUPPLIER"].astype(str).str.strip() != "",
+        fallback_supplier_ref
+    )
+
+    result["Price"] = sheet1["Price per Invoice"]
+
+    # ==================================================
+    # PRICE FIX FOR QTY = 0 FROM SHEET1
+    # ==================================================
+
+    qty_numeric = pd.to_numeric(
+        sheet1["Quantity"].astype(str).str.replace(",", ".", regex=False),
+        errors="coerce"
+    ).fillna(0)
+
+    # Векторно попълване само за нулеви количества.
+    # Запазва оригиналната цена при липсващ запис в справочника.
+    zero_qty = qty_numeric.eq(0)
+    if zero_qty.any() and price_lookup:
+        internal_keys = result.loc[zero_qty, "Вътрешен номер"].map(normalize_key)
+        replacement_prices = internal_keys.map(price_lookup)
+        valid_prices = replacement_prices.notna()
+        result.loc[replacement_prices.index[valid_prices], "Price"] = replacement_prices.loc[valid_prices]
+
+    # QTY идва от Sheet1 Quantity
+    result["QTY"] = sheet1["Quantity"]
+
+    # Последни колони от Sheet1
+    result["Receipt Date"] = sheet1.get("Receipt Date", "")
+
+    result["Brand"] = sheet1.get("Brand", "")
+
+    result["PM Responsible"] = sheet1.get("PM Responsible", "")
+
+    # Difference идва от лист Разлики -> Quantity
+    result["Difference"] = sheet1.apply(
+     get_difference_for_row,
+     axis=1
+    )
+
+    # ==================================================
+    # ДОБАВЯНЕ НА РЕДОВЕ ОТ "Разлики", КОИТО ЛИПСВАТ В Sheet1
+    # Пример: плюс артикули, които са с QTY 0 по фактура.
+    # QTY = 0
+    # Difference = Quantity от лист Разлики
+    # Received QTY = QTY + Difference
+    # ==================================================
+
+    def get_row_value(row, col_name, default=""):
+        value = row.get(col_name, default)
+
+        if isinstance(value, pd.Series):
+            if len(value) == 0:
+                return default
+            return value.iloc[0]
+
+        return value
+
+    sheet1_keys_full = set()
+    sheet1_keys_internal = set()
+
+    for _, sheet1_row in sheet1.iterrows():
+        sheet1_internal = normalize_key(
+            sheet1_row.get("Item No", "")
+        )
+
+        sheet1_active = normalize_key(
+            sheet1_row.get("Active No", "")
+        )
+
+        sheet1_full_key = sheet1_internal + "||" + sheet1_active
+
+        if sheet1_internal or sheet1_active:
+            sheet1_keys_full.add(sheet1_full_key)
+
+        if sheet1_internal:
+            sheet1_keys_internal.add(sheet1_internal)
+
+    # Разликите може да съдържат цялата история. Добавяме външни
+    # редове само ако Номер прием присъства в текущия Sheet1.
+    sheet1_receipt_keys = {
+        normalize_key(value)
+        for value in sheet1["Receipt No"].tolist()
+        if normalize_key(value)
+    }
+
+    extra_rows = []
+
+    for _, diff_row in diff_sheet.iterrows():
+        diff_receipt_key = normalize_key(
+            get_row_value(diff_row, "Номер прием", "")
+        )
+        if diff_receipt_key not in sheet1_receipt_keys:
+            continue
+
+        diff_internal = normalize_key(
+            get_row_value(diff_row, "Вътрешен №", "")
+        )
+
+        diff_active = normalize_key(
+            get_row_value(diff_row, "Активен №", "")
+        )
+
+        diff_full_key = diff_internal + "||" + diff_active
+
+        already_in_sheet1 = False
+
+        if diff_full_key in sheet1_keys_full:
+            already_in_sheet1 = True
+
+        if diff_internal and diff_internal in sheet1_keys_internal:
+            already_in_sheet1 = True
+
+        if already_in_sheet1:
+            continue
+
+        diff_supplier = clean_text(
+            get_row_value(diff_row, "Доставчик", "")
+        )
+
+        diff_vendor_no = clean_text(
+            get_row_value(diff_row, "Доставчик №", "")
+        )
+
+        diff_receipt_no = clean_text(
+            get_row_value(diff_row, "Номер прием", "")
+        )
+
+        diff_quantity = clean_text(
+            get_row_value(diff_row, "Quantity", "")
+        )
+
+        diff_delivery_no = clean_text(
+            get_row_value(diff_row, "Доставка №", "")
+        )
+
+        extra_row = {}
+
+        for col in DIFFERENCES_COLUMNS:
+            extra_row[col] = ""
+
+        extra_row["Склад за дост."] = "B01"
+
+        extra_row["Доставчик"] = diff_supplier
+
+        extra_row["Vendor No"] = diff_vendor_no
+
+        extra_row["Начин на подаване"] = submit_lookup.get(
+            diff_supplier.strip().upper(),
+            ""
+        )
+
+        extra_row["Номер прием"] = diff_receipt_no
+
+        extra_row["Вътрешен номер"] = clean_text(
+            get_row_value(diff_row, "Вътрешен №", "")
+        )
+
+        extra_row["Активен номер"] = clean_text(
+            get_row_value(diff_row, "Активен №", "")
+        )
+
+        extra_row["Delivery No"] = diff_delivery_no
+
+        extra_row["Invoice No"] = ""
+
+        extra_row["Invoice Date"] = ""
+
+        extra_row["Ref. Number SUPPLIER"] = cross_ref_lookup.get(
+            diff_internal,
+            ""
+        )
+
+        extra_row["Price"] = price_lookup.get(
+            diff_internal,
+            ""
+        )
+
+        # Когато редът липсва в Sheet1, QTY по фактура е 0
+        extra_row["QTY"] = "0"
+
+        # Difference идва от лист Разлики
+        extra_row["Difference"] = diff_quantity
+
+        extra_row["Дата на подаване"] = datetime.now().strftime("%d.%m.%Y")
+
+        extra_row["СТАТУС - Попълва се от централата!"] = "Нова"
+
+        extra_row["№ документа за разлики"] = ""
+
+        extra_row["Дата на обработка на докумнет"] = ""
+
+        extra_row["Receipt Date"] = clean_text(
+            get_row_value(diff_row, "Прием генериран на", "")
+        )
+
+        extra_row["Brand"] = ""
+
+        extra_row["PM Responsible"] = ""
+
+        extra_row["Допълнителен коментар"] = clean_text(
+            get_row_value(diff_row, "Коментар", "")
+        )
+
+        extra_rows.append(extra_row)
+
+    if extra_rows:
+        extra_df = pd.DataFrame(extra_rows)
+        result = pd.concat(
+            [result, extra_df],
+            ignore_index=True
+        )
+
+    # ==================================================
+    # Diff Status
+    # ==================================================
+
+    result["Diff Status"] = result["Difference"].apply(
+        lambda x: (
+            "🔴 минус"
+            if str(x).strip().startswith("-")
+            else (
+                "🟢 плюс"
+                if str(x).strip() not in ["", "0"]
+                else ""
+            )
+        )
+    )
+
+    # ==================================================
+    # Received QTY = QTY + Difference
+    # ==================================================
+
+    qty_num = pd.to_numeric(
+        result["QTY"].astype(str).str.replace(",", ".", regex=False),
+        errors="coerce"
+    ).fillna(0)
+
+    diff_num = pd.to_numeric(
+        result["Difference"].astype(str).str.replace(",", ".", regex=False),
+        errors="coerce"
+    ).fillna(0)
+
+    result["Received QTY"] = (
+        qty_num + diff_num
+    )
+
+    # ==================================================
+    # Стойност тотал от Нави = Price × ABS(Difference)
+    # Ако Price е празно при добавен ред от Разлики, стойността става 0.
+    # ==================================================
+
+    price_num = pd.to_numeric(
+        result["Price"].astype(str).str.replace(",", ".", regex=False),
+        errors="coerce"
+    ).fillna(0)
+
+    difference_abs = pd.to_numeric(
+        result["Difference"].astype(str).str.replace(",", ".", regex=False),
+        errors="coerce"
+    ).fillna(0).abs()
+
+    result["Стойност тотал от Нави"] = (
+        price_num * difference_abs
+    ).round(2)
+
+    result["Дата на подаване"] = result["Дата на подаване"].apply(
+        lambda x: datetime.now().strftime("%d.%m.%Y")
+        if clean_text(x) == ""
+        else x
+    )
+
+    result["СТАТУС - Попълва се от централата!"] = result[
+        "СТАТУС - Попълва се от централата!"
+    ].apply(
+        lambda x: "Нова" if clean_text(x) == "" else x
+    )
+
+    for col in DIFFERENCES_COLUMNS:
+        if col not in result.columns:
+            result[col] = ""
+
+    result = result[DIFFERENCES_COLUMNS]
+
+    result = clean_dataframe_as_text(result)
+
+    # ==================================================
+    # КРИТИЧНО:
+    # Принуждаваме тези колони да останат TEXT
+    # ==================================================
+
+    result["Ref. Number SUPPLIER"] = (
+        result["Ref. Number SUPPLIER"]
+        .astype(str)
+        .str.strip()
+    )
+
+    result["Invoice No"] = (
+        result["Invoice No"]
+        .astype(str)
+        .str.strip()
+    )
+
+    result["Delivery No"] = (
+        result["Delivery No"]
+        .astype(str)
+        .str.strip()
+    )
+
+    result["Вътрешен номер"] = (
+        result["Вътрешен номер"]
+        .astype(str)
+        .str.strip()
+    )
+
+    result["Активен номер"] = (
+        result["Активен номер"]
+        .astype(str)
+        .str.strip()
+    )
+
+    result = result[
+        (result["Вътрешен номер"].astype(str).str.strip() != "") |
+        (result["Активен номер"].astype(str).str.strip() != "")
+    ]
+
+    # Финален формат за New Claims:
+    # 1) групиране/подреждане по Vendor No
+    # 2) цените се пазят като текст с десетична запетая
+    if "Price" in result.columns:
+        result["Price"] = (
+            result["Price"]
+            .astype(str)
+            .str.strip()
+            .str.replace(".", ",", regex=False)
+        )
+
+    if "Vendor No" in result.columns:
+        result = result.sort_values(
+            by=["Vendor No", "Номер прием", "Вътрешен номер"],
+            kind="stable",
+            na_position="last"
+        )
+
+    return result.reset_index(drop=True)
+
+
+def to_tsv(df):
+    if df is None or df.empty:
+        return ""
+
+    return df.to_csv(index=False, sep="\t")
+
+# ======================================================
+# STATE
+# ======================================================
+
+if "page" not in st.session_state:
+    st.session_state.page = "Разлики"
+
+if "differences_df" not in st.session_state:
+    st.session_state.differences_df = load_differences_database()
+
+
+if "preview_claims_df" not in st.session_state:
+    st.session_state.preview_claims_df = pd.DataFrame(
+        columns=DIFFERENCES_COLUMNS
+    )
+
+# UNDO / REDO
+
+if "undo_stack" not in st.session_state:
+    st.session_state.undo_stack = []
+
+if "redo_stack" not in st.session_state:
+    st.session_state.redo_stack = []
+    
+if "accounting_queue" not in st.session_state:
+    st.session_state.accounting_queue = pd.DataFrame(
+        columns=[
+            "Вътрешен номер",
+            "Активен номер",
+            "Difference",
+            "№ документа за разлики",
+            "Дата на обработка на докумнет",
+            "Допълнителен коментар",
+            "Тип операция"
+        ]
+    )
+if "supplier_queue" not in st.session_state:
+    st.session_state.supplier_queue = pd.DataFrame(
+        columns=[
+            "Supplier",
+            "Delivery",
+            "Invoice No.",
+            "Inv.date",
+            "Ref. Number SUPPLIER",
+            "QTY invoiced",
+            "QTY delivered",
+            "Difference",
+            "Type of Difference",
+            "remarks"
+        ]
+    )    
+
+# ======================================================
+# SQLITE INIT
+# ======================================================
+
+try:
+    conn = get_connection()
+    conn.close()
+except Exception as e:
+    st.error(f"SQLite error: {e}")
+
+# ======================================================
+# HEADER
+# ======================================================
+
+st.markdown('<div class="portal-header">', unsafe_allow_html=True)
+
+h1 = st.container()
+
+with h1:
+    st.markdown(
+        """
+        <div class="title-box">
+            DIFFERENCES PORTAL INTER CARS
+        </div>
+        """,
+        unsafe_allow_html=True
+    )
+
+st.markdown('</div>', unsafe_allow_html=True)
+
+# ======================================================
+# TOP MENU
+# ======================================================
+
+st.markdown('<div class="menu-wrapper">', unsafe_allow_html=True)
+
+m1, m2, m3, m4, m5, m6 = st.columns([1, 1, 1, 1, 1, 1])
+
+with m1:
+    if st.button("📋 Разлики"):
+        st.session_state.page = "Разлики"
+
+with m2:
+    if st.button("➕ New Claims"):
+        if st.session_state.get("page") != "New Claims":
+            st.session_state.preview_claims_df = pd.DataFrame(
+                columns=DIFFERENCES_COLUMNS
+            )
+            st.session_state.pop("active_claims_upload_hash", None)
+        st.session_state.page = "New Claims"
+
+with m3:
+    if st.button("💰 Счетоводство"):
+        st.session_state.page = "Счетоводство"
+
+with m4:
+    if st.button("📦 Към Доставчик"):
+        st.session_state.page = "Към Доставчик"
+
+with m5:
+    if st.button("⚙️ Админ"):
+        st.session_state.page = "Админ"
+
+with m6:
+    if st.button("📊 Статистика"):
+        st.session_state.page = "📊 Статистика"
+st.markdown("</div>", unsafe_allow_html=True)
+
+# ======================================================
+# GLOBAL DATA
+# ======================================================
+
+differences_df = st.session_state.differences_df.copy()
+
+# ======================================================
+# PAGE: DIFFERENCES
+# ======================================================
+
+if st.session_state.page == "Разлики":
+
+    # ==================================================
+    # SEARCH
+    # ==================================================
+    search = st.text_input(
+        "Търсене в основния списък",
+        placeholder="Доставчик, вътрешен номер, активен номер, номер прием...",
+        key="main_search"
+    )
+
+    view_df = differences_df.copy()
+
+    # ==================================================
+    # CLEAR FILTER CALLBACK
+    # ==================================================
+
+    def clear_difference_filters():
+        st.session_state["main_search"] = ""
+        st.session_state["filter_diff_status"] = "Всички"
+        st.session_state["filter_vendor_no"] = "Всички"
+        st.session_state["filter_supplier_name"] = "Всички"
+        st.session_state["filter_submission_date"] = "Всички"
+        st.session_state["filter_central_status"] = "Всички"
+
+    # ==================================================
+    # FILTERS / SAVE BUTTONS
+    # ==================================================
+
+    f1, f2, f3, f4, f5 = st.columns([3, 3, 3, 1, 1])
+
+    diff_status_values = (
+        differences_df["Diff Status"]
+        .fillna("")
+        .astype(str)
+        .str.strip()
+    )
+
+    diff_status_values = sorted(
+        value
+        for value in diff_status_values.unique().tolist()
+        if value
+    )
+
+    with f1:
+        diff_status_filter = st.selectbox(
+            "➕➖ Diff Status",
+            ["Всички"] + diff_status_values,
+            key="filter_diff_status"
+        )
+
+    central_status_values = (
+        differences_df["СТАТУС - Попълва се от централата!"]
+        .fillna("")
+        .astype(str)
+        .str.strip()
+    )
+
+    central_status_values = sorted(
+        value
+        for value in central_status_values.unique().tolist()
+        if value
+    )
+
+    with f3:
+        central_status_filter = st.selectbox(
+            "📌 Статус",
+            ["Всички"] + central_status_values,
+            key="filter_central_status"
+        )
+
+    vendor_source_df = differences_df.copy()
+
+    if diff_status_filter != "Всички":
+        vendor_source_df = vendor_source_df[
+            vendor_source_df["Diff Status"]
+            .fillna("")
+            .astype(str)
+            .str.strip()
+            .eq(diff_status_filter)
+        ]
+
+    if central_status_filter != "Всички":
+        vendor_source_df = vendor_source_df[
+            vendor_source_df["СТАТУС - Попълва се от централата!"]
+            .fillna("")
+            .astype(str)
+            .str.strip()
+            .eq(central_status_filter)
+        ]
+
+    vendor_values = (
+        vendor_source_df["Vendor No"]
+        .fillna("")
+        .astype(str)
+        .str.strip()
+    )
+
+    vendor_values = sorted(
+        [
+            x
+            for x in vendor_values.unique().tolist()
+            if x != ""
+        ]
+    )
+
+    current_vendor_filter = st.session_state.get(
+        "filter_vendor_no",
+        "Всички"
+    )
+
+    if current_vendor_filter not in (
+        ["Всички"] + vendor_values
+    ):
+        st.session_state["filter_vendor_no"] = "Всички"
+
+    with f2:
+        vendor_filter = st.selectbox(
+            "🏢 Vendor No",
+            ["Всички"] + vendor_values,
+            key="filter_vendor_no"
+        )
+
+    # Допълнителни филтри, приложими едновременно за плюсове и минуси.
+    supplier_options = sorted(x for x in differences_df["Доставчик"].fillna("").astype(str).str.strip().unique() if x)
+    date_options = sorted(
+        (x for x in differences_df["Дата на подаване"].fillna("").astype(str).str.strip().unique() if x),
+        key=lambda x: (pd.to_datetime(x, dayfirst=True, errors="coerce") is pd.NaT, pd.to_datetime(x, dayfirst=True, errors="coerce")),
+        reverse=True,
+    )
+    for key, options in (("filter_supplier_name", supplier_options), ("filter_submission_date", date_options)):
+        if st.session_state.get(key, "Всички") not in ["Всички"] + options:
+            st.session_state[key] = "Всички"
+    sf1, sf2 = st.columns(2)
+    with sf1:
+        supplier_filter = st.selectbox("🏢 Доставчик", ["Всички"] + supplier_options, key="filter_supplier_name")
+    with sf2:
+        submission_date_filter = st.selectbox("📅 Дата на подаване", ["Всички"] + date_options, key="filter_submission_date")
+    with f4:
+        st.write("")
+        st.write("")
+        st.button(
+            "❌",
+            key="clear_filters_btn",
+            on_click=clear_difference_filters,
+            use_container_width=True
+        )
+
+    with f5:
+        st.write("")
+        st.write("")
+        st.info("💾 AUTO")
+
+    filters_active = (
+        search.strip() != ""
+        or diff_status_filter != "Всички"
+        or vendor_filter != "Всички"
+        or central_status_filter != "Всички"
+        or supplier_filter != "Всички"
+        or submission_date_filter != "Всички"
+    )
+
+    st.session_state["filtered_mode"] = filters_active
+
+    # ==================================================
+    # APPLY FILTERS
+    # ==================================================
+
+    if diff_status_filter != "Всички":
+        view_df = view_df[
+            view_df["Diff Status"]
+            .fillna("")
+            .astype(str)
+            .str.strip()
+            .eq(diff_status_filter)
+        ]
+
+    if vendor_filter != "Всички":
+        view_df = view_df[
+            view_df["Vendor No"]
+            .fillna("")
+            .astype(str)
+            .str.strip()
+            .eq(vendor_filter)
+        ]
+
+    if central_status_filter != "Всички":
+        view_df = view_df[
+            view_df["СТАТУС - Попълва се от централата!"]
+            .fillna("")
+            .astype(str)
+            .str.strip()
+            .eq(central_status_filter)
+        ]
+
+    if supplier_filter != "Всички":
+        view_df = view_df[view_df["Доставчик"].fillna("").astype(str).str.strip().eq(supplier_filter)]
+    if submission_date_filter != "Всички":
+        view_df = view_df[view_df["Дата на подаване"].fillna("").astype(str).str.strip().eq(submission_date_filter)]
+    if search.strip():
+        search_value = search.strip().lower()
+
+        mask = view_df.apply(
+            lambda row: row.astype(str)
+            .str.lower()
+            .str.contains(search_value, na=False)
+            .any(),
+            axis=1
+        )
+
+        view_df = view_df[mask]
+
+    # ==================================================
+    # MAIN DATA EDITOR WITH ROW SELECT
+    # ==================================================
+
+    display_df = view_df.copy()
+    display_df = display_df.loc[:, ~display_df.columns.duplicated()].copy()
+
+    if "id" not in display_df.columns:
+        display_df.insert(
+            0,
+            "id",
+            ""
+        )
+
+    original_visible_ids = (
+        display_df["id"]
+        .astype(str)
+        .map(clean_text)
+        .tolist()
+    )
+
+    display_df_for_editor = with_display_spacers(display_df)
+
+    if "✅ Избор" not in display_df_for_editor.columns:
+        display_df_for_editor.insert(
+            0,
+            "✅ Избор",
+            False
+        )
+
+    edited_df = st.data_editor(
+        display_df_for_editor,
+        use_container_width=True,
+        hide_index=True,
+        num_rows="dynamic",
+        disabled=["id", "Празна L", "Празна S"],
+        column_config={
+            "✅ Избор": st.column_config.CheckboxColumn(
+                "✅ Избор",
+                required=False
+            ),
+            "id": st.column_config.TextColumn(
+                "id",
+                disabled=True
+            ),
+            "СТАТУС - Попълва се от централата!": st.column_config.SelectboxColumn(
+                "СТАТУС - Попълва се от централата!",
+                options=STATUS_OPTIONS,
+                required=False,
+            )
+        },
+        key="differences_editor"
+    )
+
+    edited_df = edited_df.loc[:, ~edited_df.columns.duplicated()].copy()
+
+    if "id" not in edited_df.columns:
+        edited_df.insert(
+            0,
+            "id",
+            ""
+        )
+
+    selected_for_accounting = edited_df[
+        edited_df["✅ Избор"] == True
+    ].copy()
+
+    edited_data_df = edited_df.drop(
+        columns=["✅ Избор", "Празна L", "Празна S"],
+        errors="ignore"
+    ).copy()
+
+    edited_data_df = edited_data_df.loc[
+        :,
+        ~edited_data_df.columns.duplicated()
+    ].copy()
+
+    # ==================================================
+    # COPY SELECTED ROWS TO ACCOUNTING
+    # ==================================================
+
+    if st.button("📋 Копирай избраните към Счетоводство"):
+
+        if selected_for_accounting.empty:
+
+            st.warning(
+                "Няма маркирани редове за копиране към Счетоводство."
+            )
+
+        else:
+
+            accounting_cols = [
+                "Вътрешен номер",
+                "Активен номер",
+                "Difference",
+                "№ документа за разлики",
+                "Дата на обработка на докумнет",
+                "Допълнителен коментар"
+            ]
+
+            accounting_rows = selected_for_accounting.copy()
+
+            for col in accounting_cols:
+                if col not in accounting_rows.columns:
+                    accounting_rows[col] = ""
+
+            accounting_rows = accounting_rows[
+                accounting_cols
+            ].copy()
+            
+            diff_num = pd.to_numeric(
+                accounting_rows["Difference"]
+                .astype(str)
+                .str.replace(",", ".", regex=False),
+                errors="coerce"
+            ).fillna(0)
+            
+            accounting_rows["Тип операция"] = diff_num.apply(
+                lambda x: (
+                    "B01-NOT-DELIV-DIRECT"
+                    if x < 0
+                    else "Прием"
+                )
+            )
+            
+            st.session_state.accounting_queue = pd.concat(
+                [
+                    st.session_state.accounting_queue,
+                    accounting_rows
+                ],
+                ignore_index=True
+            )
+
+            st.session_state.accounting_queue = clean_dataframe_as_text(
+                st.session_state.accounting_queue
+            )
+
+            st.success(
+                f"Копирани редове към Счетоводство: {len(accounting_rows)}"
+            )
+
+            st.rerun()
+
+    if st.button("📦 Копирай избраните към Доставчик"):
+
+        if selected_for_accounting.empty:
+
+            st.warning(
+                "Няма маркирани редове за копиране към Доставчик."
+            )
+
+        else:
+
+            supplier_export = pd.DataFrame()
+
+            supplier_export["Supplier"] = (
+                selected_for_accounting["Доставчик"]
+            )
+
+            supplier_export["Delivery"] = (
+                selected_for_accounting["Delivery No"]
+            )
+
+            supplier_export["Invoice No."] = (
+                selected_for_accounting["Invoice No"]
+            )
+
+            supplier_export["Inv.date"] = (
+                selected_for_accounting["Invoice Date"]
+            )
+
+            supplier_export["Ref. Number SUPPLIER"] = (
+                selected_for_accounting["Ref. Number SUPPLIER"]
+            )
+
+            supplier_export["QTY invoiced"] = (
+                selected_for_accounting["QTY"]
+            )
+
+            supplier_export["QTY delivered"] = (
+                selected_for_accounting["Received QTY"]
+            )
+
+            supplier_export["Difference"] = (
+                selected_for_accounting["Difference"]
+            )
+
+            diff_num = pd.to_numeric(
+                supplier_export["Difference"],
+                errors="coerce"
+            ).fillna(0)
+
+            supplier_export["Type of Difference"] = diff_num.apply(
+                lambda x:
+                "short shipment"
+                if x < 0
+                else "surplus"
+                if x > 0
+                else ""
+            )
+
+            supplier_export["remarks"] = ""
+
+            st.session_state.supplier_queue = pd.concat(
+                [
+                    st.session_state.supplier_queue,
+                    supplier_export
+                ],
+                ignore_index=True
+            )
+
+            st.success(
+                f"Копирани редове към Доставчик: {len(supplier_export)}"
+            )
+
+            st.rerun()
+
+    # ==================================================
+    # AUTO SAVE LOGIC - EXCEL STYLE
+    # ==================================================
+
+    if filters_active:
+        st.warning(
+            "Работиш във филтриран изглед. Автоматично се записват само видимите редактирани редове по ID."
+        )
+    else:
+        st.info(
+            "AUTO SAVE е активен. Всяка промяна в основната таблица се записва автоматично."
+        )
+
+    base_editor_df = display_df.copy()
+    base_editor_df = base_editor_df.loc[:, ~base_editor_df.columns.duplicated()].copy()
+
+    if "id" not in base_editor_df.columns:
+        base_editor_df.insert(
+            0,
+            "id",
+            ""
+        )
+
+    autosave_df = edited_data_df.copy()
+    autosave_df = autosave_df.loc[:, ~autosave_df.columns.duplicated()].copy()
+
+    for col in DIFFERENCES_COLUMNS:
+        if col not in autosave_df.columns:
+            autosave_df[col] = ""
+
+    if "id" not in autosave_df.columns:
+        autosave_df.insert(
+            0,
+            "id",
+            ""
+        )
+
+    base_hash = dataframe_hash(base_editor_df)
+    edited_hash = dataframe_hash(autosave_df)
+
+    if edited_hash != base_hash:
+        current_db_df = load_differences_database()
+        current_db_rows = len(current_db_df)
+
+        if current_db_rows > 0 and len(autosave_df) == 0:
+            st.error(
+                "Блокиран AUTO SAVE! Видимата таблица е празна, а базата има данни. Нищо не е изтрито."
+            )
+            st.stop()
+
+        current_visible_ids = (
+            autosave_df["id"]
+            .astype(str)
+            .map(clean_text)
+            .tolist()
+        )
+
+        original_id_set = set(
+            [
+                x for x in original_visible_ids
+                if x not in ["", "None", "nan"]
+            ]
+        )
+
+        current_id_set = set(
+            [
+                x for x in current_visible_ids
+                if x not in ["", "None", "nan"]
+            ]
+        )
+
+        deleted_ids = sorted(
+            original_id_set - current_id_set
+        )
+
+        st.session_state.undo_stack.append(
+            st.session_state.differences_df.copy()
+        )
+
+        st.session_state.redo_stack = []
+
+        deleted_count = delete_differences_by_ids(
+            deleted_ids
+        )
+
+        save_differences_database(autosave_df)
+
+        st.session_state.differences_df = load_differences_database()
+
+        if deleted_count > 0:
+            st.success(
+                f"AUTO SAVE: изтрити редове: {deleted_count}"
+            )
+        else:
+            st.success(
+                f"AUTO SAVE: записани редове: {len(autosave_df)}"
+            )
+
+        st.rerun()
+
+    # ==================================================
+    # EXPORT / RELOAD
+    # ==================================================
+
+    c1, c2, c3 = st.columns([1, 1, 5])
+
+    with c1:
+        excel_buffer = io.BytesIO()
+
+        export_df = st.session_state.differences_df.copy()
+        if "id" in export_df.columns:
+            export_df = export_df.drop(
+                columns=["id"]
+            )
+
+        with pd.ExcelWriter(
+            excel_buffer,
+            engine="openpyxl"
+        ) as writer:
+            with_display_spacers(export_df).to_excel(
+                writer,
+                index=False,
+                sheet_name="Differences"
+            )
+
+        st.download_button(
+            "📥 Export Excel",
+            data=excel_buffer.getvalue(),
+            file_name="Differences.xlsx",
+            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            key="differences_excel_export"
+        )
+
+    with c2:
+        if st.button("🔄 Презареди"):
+            st.session_state.differences_df = load_differences_database()
+            st.rerun()
+
+    # ==================================================
+    # PASTE ROWS FROM EXCEL
+    # ==================================================
+
+    st.divider()
+    st.subheader("📋 Добавяне на редове от Excel")
+
+    paste_text = st.text_area(
+        "Постави редове директно от Excel",
+        height=150,
+        key="excel_paste_area"
+    )
+
+    if st.button("➕ Добави редове от Excel"):
+
+        if paste_text.strip():
+            rows = []
+
+            for line in paste_text.strip().split("\n"):
+                values = line.split("\t")
+
+                row = {
+                    col: ""
+                    for col in DIFFERENCES_COLUMNS
+                }
+
+                # 27 Excel колони с празни L и S или старите 25 колони.
+                pasted_columns = list(with_display_spacers(pd.DataFrame(columns=DIFFERENCES_COLUMNS)).columns) if len(values) >= len(DIFFERENCES_COLUMNS) + 2 else DIFFERENCES_COLUMNS
+                for col, value in zip(pasted_columns, values):
+                    if col in row:
+                        row[col] = value.strip()
+
+                rows.append(row)
+
+            new_df = pd.DataFrame(rows)
+
+            st.session_state.undo_stack.append(
+                st.session_state.differences_df.copy()
+            )
+
+            st.session_state.differences_df = pd.concat(
+                [
+                    st.session_state.differences_df,
+                    new_df
+                ],
+                ignore_index=True
+            )
+
+            save_differences_database(
+                st.session_state.differences_df
+            )
+
+            st.session_state.differences_df = load_differences_database()
+
+            st.success(
+                f"Добавени редове: {len(new_df)}"
+            )
+
+            st.rerun()
+
+    # ==================================================
+    # INSERT ROW BELOW
+    # ==================================================
+
+    st.divider()
+    st.subheader("➕ Добавяне на празен ред")
+
+    row_count = max(
+        1,
+        len(st.session_state.differences_df)
+    )
+
+    insert_after_row = st.number_input(
+        "Добави след ред №",
+        min_value=1,
+        max_value=row_count,
+        value=row_count,
+        step=1,
+        key="insert_after_row_input"
+    )
+
+    if st.button("➕ Вмъкни празен ред"):
+        empty_row = pd.DataFrame(
+            [
+                {
+                    col: ""
+                    for col in DIFFERENCES_COLUMNS
+                }
+            ]
+        )
+
+        top_part = st.session_state.differences_df.iloc[
+            :insert_after_row
+        ]
+
+        bottom_part = st.session_state.differences_df.iloc[
+            insert_after_row:
+        ]
+
+        st.session_state.undo_stack.append(
+            st.session_state.differences_df.copy()
+        )
+
+        st.session_state.differences_df = pd.concat(
+            [
+                top_part,
+                empty_row,
+                bottom_part
+            ],
+            ignore_index=True
+        )
+
+        save_differences_database(
+            st.session_state.differences_df
+        )
+
+        st.session_state.differences_df = load_differences_database()
+
+        st.success(
+            f"Добавен е нов празен ред след ред {insert_after_row}"
+        )
+
+        st.rerun()
+
+# ======================================================
+# PAGE: NEW CLAIMS
+# ======================================================
+
+elif st.session_state.page == "New Claims":
+
+    st.markdown('<div class="section-title">➕ New Claims / Upload нови разлики</div>', unsafe_allow_html=True)
+
+
+    if "claims_upload_nonce" not in st.session_state:
+        st.session_state.claims_upload_nonce = 0
+
+    uploader_key = f"new_claims_upload_{st.session_state.claims_upload_nonce}"
+    uploaded_claims_file = st.file_uploader(
+        "Качи Excel файл с нови разлики",
+        type=["xlsx"],
+        key=uploader_key
+    )
+
+    # Нов файл = нов preview. Старите редове се чистят веднага.
+    if uploaded_claims_file is not None:
+        current_upload_hash = hashlib.md5(
+            uploaded_claims_file.getvalue()
+        ).hexdigest()
+        if st.session_state.get("active_claims_upload_hash") != current_upload_hash:
+            st.session_state.preview_claims_df = pd.DataFrame(
+                columns=DIFFERENCES_COLUMNS
+            )
+            st.session_state.active_claims_upload_hash = current_upload_hash
+
+    c1, c2, c3 = st.columns([1.2, 1.2, 5])
+
+    with c1:
+        preview_clicked = st.button("👁️ Прегледай файла")
+
+    with c2:
+        confirm_clicked = st.button("✅ Потвърди и добави")
+
+    if uploaded_claims_file is not None and preview_clicked:
+        parsed = read_new_claims_upload(uploaded_claims_file)
+
+        if parsed.empty:
+            st.error("Не са намерени валидни редове във файла.")
+        else:
+            st.session_state.preview_claims_df = parsed.copy()
+            st.success(
+                f"Подготвени редове за добавяне: {len(parsed)}")   
+
+    preview_df = st.session_state.preview_claims_df.copy()
+    preview_df = preview_df.loc[:, ~preview_df.columns.duplicated()].copy()
+
+    if not preview_df.empty:
+        st.subheader("Преглед преди добавяне в основния списък")
+
+        st.caption(
+            "Тук можеш да направиш последна проверка. След потвърждение редовете ще се добавят в основния списък Разлики."
+        )
+
+        edited_preview = st.data_editor(
+            preview_df,
+            use_container_width=True,
+            hide_index=True,
+            num_rows="dynamic",
+            disabled=["id"],
+            column_config={
+                "СТАТУС - Попълва се от централата!": st.column_config.SelectboxColumn(
+                    "СТАТУС - Попълва се от централата!",
+                    options=STATUS_OPTIONS,
+                    required=False,
+                )
+            },
+            key=(
+                "preview_claims_editor_"
+                + str(st.session_state.get("active_claims_upload_hash", "empty"))
+            )
+        )
+
+        st.session_state.preview_claims_df = edited_preview.copy()
+
+        diff_values = safe_numeric(edited_preview["Difference"]) if "Difference" in edited_preview.columns else pd.Series(dtype=float)
+
+        s1, s2, s3, s4 = st.columns(4)
+        s1.metric("Редове за добавяне", len(edited_preview))
+        s2.metric("Плюсове", int((diff_values > 0).sum()))
+        s3.metric("Минуси", int((diff_values < 0).sum()))
+        s4.metric("Нула / празни", int((diff_values == 0).sum()))
+
+    if confirm_clicked:
+
+        preview = st.session_state.preview_claims_df.copy()
+
+        if preview.empty:
+
+            st.error(
+                "Няма подготвени редове. Първо натисни 'Прегледай файла'."
+            )
+
+        else:
+
+            current = load_differences_database()
+
+            updated = pd.concat(
+                [
+                    current,
+                    preview
+                ],
+                ignore_index=True
+            )
+
+            updated = clean_dataframe_as_text(updated)
+
+            for col in DIFFERENCES_COLUMNS:
+                if col not in updated.columns:
+                    updated[col] = ""
+
+            if "id" in updated.columns:
+                updated = updated[["id"] + DIFFERENCES_COLUMNS]
+            else:
+                updated = updated[DIFFERENCES_COLUMNS]
+
+            save_differences_database(updated)
+
+            st.session_state.differences_df = (
+                load_differences_database()
+            )
+
+            st.session_state.preview_claims_df = pd.DataFrame(
+                columns=DIFFERENCES_COLUMNS
+            )
+            st.session_state.pop("active_claims_upload_hash", None)
+            st.session_state.claims_upload_nonce += 1
+
+            st.success(
+                f"Добавени са {len(preview)} реда в основния списък Разлики."
+            )
+
+            st.info(
+                "Отвори меню 'Разлики', за да ги видиш в основната таблица."
+            )
+
+# ======================================================
+# PAGE: ACCOUNTING
+# ======================================================
+
+elif st.session_state.page == "Счетоводство":
+
+    st.markdown(
+        '<div class="section-title">💰 Счетоводство</div>',
+        unsafe_allow_html=True
+    )
+
+    accounting_columns = [
+        "Вътрешен номер",
+        "Активен номер",
+        "Difference",
+        "№ документа за разлики",
+        "Дата на обработка на докумнет",
+        "Допълнителен коментар",
+        "Тип операция"
+    ]
+
+    if "accounting_queue" not in st.session_state:
+        st.session_state.accounting_queue = pd.DataFrame(
+            columns=accounting_columns
+        )
+
+    for col in accounting_columns:
+        if col not in st.session_state.accounting_queue.columns:
+            st.session_state.accounting_queue[col] = ""
+
+    st.session_state.accounting_queue = (
+        st.session_state.accounting_queue[
+            accounting_columns
+        ]
+    )
+
+    st.metric(
+        "Редове за счетоводство",
+        len(st.session_state.accounting_queue)
+    )
+
+    c1, c2, c3 = st.columns([1, 1, 5])
+
+    with c1:
+
+        if st.button("🧹 Изчисти списъка"):
+
+            st.session_state.accounting_queue = pd.DataFrame(
+                columns=accounting_columns
+            )
+
+            st.success(
+                "Списъкът за счетоводство е изчистен."
+            )
+
+            st.rerun()
+
+    with c2:
+
+        accounting_excel = io.BytesIO()
+
+        with pd.ExcelWriter(
+            accounting_excel,
+            engine="openpyxl"
+        ) as writer:
+
+            st.session_state.accounting_queue.to_excel(
+                writer,
+                index=False,
+                sheet_name="Accounting"
+            )
+
+        st.download_button(
+            "📥 Export Excel",
+            data=accounting_excel.getvalue(),
+            file_name="Accounting.xlsx",
+            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            key="accounting_selected_export"
+        )
+
+    edited_accounting = st.data_editor(
+        st.session_state.accounting_queue,
+        use_container_width=True,
+        hide_index=True,
+        num_rows="dynamic",
+        column_config={
+            "Тип операция":
+            st.column_config.SelectboxColumn(
+                "Тип операция",
+                options=[
+                    "Прием",
+                    "B01-NOT-DELIV-DIRECT"
+                ],
+                required=False
+            )
+        },
+        key="accounting_queue_editor"
+    )
+
+    st.session_state.accounting_queue = edited_accounting.copy()
+
+    if not st.session_state.accounting_queue.empty:
+
+        copy_text = st.session_state.accounting_queue.to_csv(
+            index=False,
+            sep="\t"
+        )
+
+        st.text_area(
+            "Готов текст за копиране към счетоводство",
+            value=copy_text,
+            height=240,
+            key="accounting_selected_copy_text"
+        )
+# ======================================================
+# PAGE: SUPPLIER
+# ======================================================
+
+elif st.session_state.page == "Към Доставчик":
+
+    st.markdown(
+        '<div class="section-title">📦 Към Доставчик</div>',
+        unsafe_allow_html=True
+    )
+
+    supplier_columns = [
+        "Supplier",
+        "Delivery",
+        "Invoice No.",
+        "Inv.date",
+        "Ref. Number SUPPLIER",
+        "QTY invoiced",
+        "QTY delivered",
+        "Difference",
+        "Type of Difference",
+        "remarks"
+    ]
+
+    if "supplier_queue" not in st.session_state:
+        st.session_state.supplier_queue = pd.DataFrame(
+            columns=supplier_columns
+        )
+
+    st.metric(
+        "Редове за доставчик",
+        len(st.session_state.supplier_queue)
+    )
+
+    c1, c2 = st.columns([1, 1])
+
+    with c1:
+
+        if st.button("🧹 Изчисти списъка"):
+
+            st.session_state.supplier_queue = pd.DataFrame(
+                columns=supplier_columns
+            )
+
+            st.rerun()
+
+    with c2:
+
+        supplier_excel = io.BytesIO()
+
+        with pd.ExcelWriter(
+            supplier_excel,
+            engine="openpyxl"
+        ) as writer:
+
+            st.session_state.supplier_queue.to_excel(
+                writer,
+                index=False,
+                sheet_name="Supplier"
+            )
+
+        st.download_button(
+            "📥 Export Excel",
+            data=supplier_excel.getvalue(),
+            file_name="Supplier_Claim.xlsx",
+            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        )
+
+    edited_supplier = st.data_editor(
+        st.session_state.supplier_queue,
+        use_container_width=True,
+        hide_index=True,
+        num_rows="dynamic",
+        key="supplier_queue_editor"
+    )
+
+    st.session_state.supplier_queue = edited_supplier.copy()
+
+    if not edited_supplier.empty:
+
+        supplier_text = edited_supplier.to_csv(
+            index=False,
+            sep="\t"
+        )
+
+        st.text_area(
+            "Готов текст за копиране",
+            value=supplier_text,
+            height=300
+        )
+
+# ======================================================
+# PAGE: ADMIN
+# ======================================================
+
+elif st.session_state.page == "Админ":
+
+    st.markdown(
+        '<div class="section-title">⚙️ Администрация</div>',
+        unsafe_allow_html=True
+    )
+
+    st.subheader("💾 Backup на Разлики")
+    backup_check_df = load_differences_database()
+    csv_check_df = read_differences_csv_backup()
+
+    bkp1, bkp2, bkp3 = st.columns(3)
+
+    with bkp1:
+        st.metric(
+            "Редове в базата",
+            len(backup_check_df)
+        )
+
+    with bkp2:
+        st.metric(
+            "CSV backup редове",
+            len(csv_check_df)
+        )
+
+    with bkp3:
+        st.metric(
+            "SQLite файл",
+            "Да" if os.path.exists(DB_FILE) else "Не"
+        )
+
+    st.caption(
+        f"SQLite: {DB_FILE} | CSV: {DIFFERENCES_DB_FILE} | Backup: {DIFFERENCES_BACKUP_FILE}"
+    )
+
+
+    backup_excel = io.BytesIO()
+
+    export_df = load_differences_database()
+
+    if "id" in export_df.columns:
+        export_df = export_df.drop(
+            columns=["id"]
+        )
+
+    with pd.ExcelWriter(
+        backup_excel,
+        engine="openpyxl"
+    ) as writer:
+
+        export_df.to_excel(
+            writer,
+            index=False,
+            sheet_name="Differences"
+        )
+
+    st.download_button(
+        "📥 Свали пълен Backup",
+        data=backup_excel.getvalue(),
+        file_name=f"Differences_Backup_{datetime.now().strftime('%Y%m%d')}.xlsx",
+        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    )
+
+    st.subheader("Файлове в проекта")
+
+    files_df = pd.DataFrame(
+        {
+            "Файл": os.listdir(".")
+        }
+    )
+
+    st.dataframe(
+        files_df,
+        use_container_width=True,
+        hide_index=True
+    )
+    # ======================================
+    # SQLITE CHECK
+    # ======================================
+
+    if st.button("🔍 Провери SQLite структура"):
+
+        try:
+            conn = get_connection()
+
+            info = pd.read_sql(
+                "PRAGMA table_info(differences)",
+                conn
+            )
+
+            conn.close()
+
+            st.dataframe(
+                info,
+                use_container_width=True,
+                hide_index=True
+            )
+
+        except Exception as e:
+            st.error(
+                str(e)
+            )
+
+    # ======================================
+    # SQLITE ID MIGRATION
+    # ======================================
+
+    if st.button("🧱 Добави ID към SQLite"):
+
+        result = migrate_sqlite_add_id()
+
+        if "Грешка" in result:
+            st.error(
+                result
+            )
+        else:
+            st.success(
+                result
+            )
+
+    st.subheader("Ръчно добавяне в Master Database")
+
+    manual = st.data_editor(
+        pd.DataFrame(
+            columns=MASTER_REQUIRED_COLUMNS
+        ),
+        use_container_width=True,
+        hide_index=True,
+        num_rows="dynamic",
+        key="manual_master_add"
+    )
+
+    if st.button("➕ Добави към Master Database"):
+
+        if manual.empty:
+            st.warning(
+                "Няма въведени редове."
+            )
+
+        else:
+            current_master = load_master_database()
+
+            updated_master = pd.concat(
+                [
+                    current_master,
+                    manual
+                ],
+                ignore_index=True
+            )
+
+            updated_master = clean_dataframe_as_text(
+                updated_master
+            )
+
+            updated_master["_key_internal"] = updated_master[
+                "Вътрешен номер"
+            ].map(
+                normalize_key
+            )
+
+            updated_master["_key_active"] = updated_master[
+                "Активен номер"
+            ].map(
+                normalize_key
+            )
+
+            updated_master["_dedupe_key"] = (
+                updated_master["_key_internal"]
+                + "||"
+                + updated_master["_key_active"]
+            )
+
+            updated_master = updated_master.drop_duplicates(
+                subset=["_dedupe_key"],
+                keep="first"
+            )
+
+            updated_master = updated_master.drop(
+                columns=[
+                    "_key_internal",
+                    "_key_active",
+                    "_dedupe_key"
+                ]
+            )
+
+            save_master_database(
+                updated_master
+            )
+
+            st.session_state.master_df = updated_master
+
+            st.success(
+                "Ръчно добавените редове са записани в Master Database."
+            )
+
+    st.divider()
+
+    danger = st.checkbox(
+        "Покажи опасни действия"
+    )
+
+    if danger:
+
+        c1, c2 = st.columns(2)
+
+        with c1:
+            if st.button("🧹 Изчисти основния списък Разлики"):
+
+                conn = get_connection()
+                cursor = conn.cursor()
+
+                cursor.execute(
+                    "DELETE FROM differences"
+                )
+
+                conn.commit()
+
+                try:
+                    backup_df = pd.read_sql(
+                        "SELECT * FROM differences",
+                        conn
+                    )
+
+                    write_differences_csv_backups(backup_df)
+
+                except Exception:
+                    pass
+
+                conn.close()
+
+                st.session_state.differences_df = load_differences_database()
+
+                st.success(
+                    "Основният списък е изчистен."
+                )
+
+                st.rerun()
+
+        with c2:
+            if st.button("🧹 Изтрий Master Database и пресъздай"):
+
+                if os.path.exists(MASTER_DB_FILE):
+                    os.remove(
+                        MASTER_DB_FILE
+                    )
+
+                new_master, source_log = build_master_database_from_excels()
+
+                save_master_database(
+                    new_master
+                )
+
+                st.session_state.master_df = new_master
+
+                st.success(
+                    "Master Database е пресъздадена."
+                )
+
+                if source_log:
+                    st.caption(
+                        "Източници: " + " | ".join(source_log)
+                    )
+
+
+    # Последна настройка в съществуващия Админ панел.
+    st.divider()
+    st.subheader("🎉 Празнични ефекти")
+    try:
+        active_effect=difference_holiday_setting()
+        effect_keys=list(DIFF_HOLIDAYS)
+        chosen_effect=st.radio(
+            "Избери празнична анимация",
+            effect_keys,
+            index=effect_keys.index(active_effect),
+            format_func=lambda item:DIFF_HOLIDAYS[item],
+            key="difference_holiday_radio",
+        )
+        if st.button("💾 Запази празничния ефект",key="difference_holiday_save"):
+            difference_holiday_setting(chosen_effect)
+            st.success("Празничният ефект е запазен за всички потребители.")
+            st.rerun()
+        st.caption("Анимацията се изпълнява два пъти и не пречи на работата с разликите.")
+    except Exception as exc:
+        st.error(f"Празничните настройки не са достъпни: {exc}")
+
+# ======================================================
+# PAGE: STATISTICS
+# ======================================================
+
+elif st.session_state.page == "📊 Статистика":
+
+    st.markdown(
+        '<div class="section-title">📊 Статистика</div>',
+        unsafe_allow_html=True
+    )
+
+    # ==================================================
+    # INIT STATISTICS SUBPAGE
+    # ==================================================
+
+    if "statistics_tab" not in st.session_state:
+        st.session_state.statistics_tab = "Бутон 1"
+
+    # ==================================================
+    # MAIN STATISTICS
+    # ==================================================
+
+    total_rows = len(
+        differences_df
+    )
+
+    if "Difference" in differences_df.columns:
+        diff_num = safe_numeric(
+            differences_df["Difference"]
+        )
+
+        plus_rows = int(
+            (diff_num > 0).sum()
+        )
+
+        minus_rows = int(
+            (diff_num < 0).sum()
+        )
+
+    else:
+        plus_rows = 0
+        minus_rows = 0
+
+    if "СТАТУС - Попълва се от централата!" in differences_df.columns:
+
+        open_rows = int(
+            differences_df["СТАТУС - Попълва се от централата!"]
+            .astype(str)
+            .str.lower()
+            .isin(
+                [
+                    "",
+                    "нова",
+                    "подадена",
+                    "чака отговор",
+                    "обработва се"
+                ]
+            )
+            .sum()
+        )
+
+    else:
+        open_rows = 0
+
+    k1, k2, k3, k4 = st.columns(4)
+
+    k1.metric(
+        "Всички разлики",
+        total_rows
+    )
+
+    k2.metric(
+        "Плюсове",
+        plus_rows
+    )
+
+    k3.metric(
+        "Минуси",
+        minus_rows
+    )
+
+    k4.metric(
+        "Отворени",
+        open_rows
+    )
+
+    st.divider()
+
+    # ==================================================
+    # STATISTICS BUTTON MENU
+    # ==================================================
+
+    b1, b2, b3, b4 = st.columns(4)
+
+    with b1:
+        if st.button(
+            "📊 Бутон 1",
+            key="statistics_button_1",
+            use_container_width=True
+        ):
+            st.session_state.statistics_tab = "Бутон 1"
+            st.rerun()
+
+    with b2:
+        if st.button(
+            "📈 Бутон 2",
+            key="statistics_button_2",
+            use_container_width=True
+        ):
+            st.session_state.statistics_tab = "Бутон 2"
+            st.rerun()
+
+    with b3:
+        if st.button(
+            "📉 Бутон 3",
+            key="statistics_button_3",
+            use_container_width=True
+        ):
+            st.session_state.statistics_tab = "Бутон 3"
+            st.rerun()
+
+    with b4:
+        if st.button(
+            "🏢 Бутон 4",
+            key="statistics_button_4",
+            use_container_width=True
+        ):
+            st.session_state.statistics_tab = "Бутон 4"
+            st.rerun()
+
+    st.divider()
+
+         # ==================================================
+    # BUTTON 1 CONTENT
+    # ==================================================
+
+    if st.session_state.statistics_tab == "Бутон 1":
+
+        st.subheader(
+            "📊 Стойност тотал от Нави по тип разлика"
+        )
+
+        c1, c2 = st.columns(2)
+
+        with c1:
+            selected_month = st.selectbox(
+                "Месец",
+                [
+                    "Всички",
+                    "01",
+                    "02",
+                    "03",
+                    "04",
+                    "05",
+                    "06",
+                    "07",
+                    "08",
+                    "09",
+                    "10",
+                    "11",
+                    "12"
+                ],
+                key="stats_month"
+            )
+
+        with c2:
+            selected_year = st.selectbox(
+                "Година",
+                [
+                    "Всички",
+                    "2024",
+                    "2025",
+                    "2026",
+                    "2027"
+                ],
+                key="stats_year"
+            )
+
+        if (
+            "Difference" in differences_df.columns
+            and "Стойност тотал от Нави" in differences_df.columns
+            and "Дата на подаване" in differences_df.columns
+            and not differences_df.empty
+        ):
+
+            stat_df = differences_df.copy()
+
+            date_parts = (
+                stat_df["Дата на подаване"]
+                .astype(str)
+                .str.split(".", expand=True)
+            )
+
+            if len(date_parts.columns) >= 3:
+
+                stat_df["MONTH"] = date_parts[1]
+                stat_df["YEAR"] = date_parts[2]
+
+                if selected_month != "Всички":
+                    stat_df = stat_df[
+                        stat_df["MONTH"] == selected_month
+                    ]
+
+                if selected_year != "Всички":
+                    stat_df = stat_df[
+                        stat_df["YEAR"] == selected_year
+                    ]
+
+            difference_num = safe_numeric(
+                stat_df["Difference"]
+            )
+
+            value_num = safe_numeric(
+                stat_df["Стойност тотал от Нави"]
+            )
+
+            total_plus_value = float(
+                value_num[difference_num > 0].sum()
+            )
+
+            total_minus_value = float(
+                value_num[difference_num < 0].sum()
+            )
+
+            m1, m2 = st.columns(2)
+
+            with m1:
+                st.metric(
+                    "Обща стойност плюсове",
+                    f"{total_plus_value:,.2f}".replace(",", " ")
+                )
+
+            with m2:
+                st.metric(
+                    "Обща стойност минуси",
+                    f"{total_minus_value:,.2f}".replace(",", " ")
+                )
+
+            chart_df = pd.DataFrame(
+                {
+                    "Стойност": [
+                        total_minus_value,
+                        total_plus_value
+                    ]
+                },
+                index=[
+                    "Минуси",
+                    "Плюсове"
+                ]
+            )
+
+            st.bar_chart(
+                chart_df,
+                height=500
+            )
+
+        else:
+
+            st.info(
+                "Няма достатъчно данни за статистика."
+            )
+    # ==================================================
+    # BUTTON 2 CONTENT
+    # ==================================================
+
+    elif st.session_state.statistics_tab == "Бутон 2":
+
+        st.subheader("📈 Бутон 2")
+
+        st.info(
+            "Тук ще добавим втората конкретна статистика."
+        )
+
+    # ==================================================
+    # BUTTON 3 CONTENT
+    # ==================================================
+
+    elif st.session_state.statistics_tab == "Бутон 3":
+
+        st.subheader("📉 Бутон 3")
+
+        st.info(
+            "Тук ще добавим третата конкретна статистика."
+        )
+
+    # ==================================================
+    # BUTTON 4 CONTENT
+    # ==================================================
+
+    elif st.session_state.statistics_tab == "Бутон 4":
+
+        st.subheader(
+            "Разлики по доставчик"
+        )
+
+        if "Vendor No" in differences_df.columns and not differences_df.empty:
+
+            vendor_stats = (
+                differences_df.groupby("Vendor No")
+                .size()
+                .reset_index(name="Брой")
+                .sort_values("Брой", ascending=False)
+            )
+
+            st.dataframe(
+                vendor_stats,
+                use_container_width=True,
+                hide_index=True
+            )
+
+        else:
+            st.info(
+                "Няма данни за статистика по доставчик."
+            )
+
+# ======================================================
+# FOOTER
+# ======================================================
+
+st.markdown("---")
+
+st.markdown(
+    """
+    <div class="small-muted">
+    Differences Portal Inter Cars · v2 · Master Database + Upload New Claims + Accounting Export
+    </div>
+    """,
+    unsafe_allow_html=True
+)
