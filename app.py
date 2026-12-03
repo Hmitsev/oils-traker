@@ -234,7 +234,7 @@ def get_base64_image(file_path):
     return encoded
 
 
-bg_image = get_base64_image("background.png")
+bg_image = get_base64_image("app_16_webp.py")
 
 st.markdown(
     f"""
