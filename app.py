@@ -125,6 +125,7 @@ def quote_postgres_identifier(name):
     return '"' + str(name).replace('"', '""') + '"'
 
 
+@st.cache_resource(show_spinner=False)
 def ensure_postgres_table():
 
     engine = get_engine()
@@ -184,18 +185,30 @@ DIFF_HOLIDAYS={
     "easter":"🐰🌼🧺🐥🥚 Великден",
 }
 
-def difference_holiday_setting(new_effect=None):
-    with get_engine().begin() as conn:
-        conn.execute(text("""CREATE TABLE IF NOT EXISTS difference_holiday_settings (
-            id SMALLINT PRIMARY KEY, effect VARCHAR(20) NOT NULL DEFAULT 'off',
-            updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())"""))
-        conn.execute(text("INSERT INTO difference_holiday_settings(id,effect) VALUES(1,'off') ON CONFLICT(id) DO NOTHING"))
-        if new_effect is not None:
-            if new_effect not in DIFF_HOLIDAYS:
-                raise ValueError("Невалиден празничен ефект")
-            conn.execute(text("UPDATE difference_holiday_settings SET effect=:effect,updated_at=NOW() WHERE id=1"),{"effect":new_effect})
-        effect=conn.execute(text("SELECT effect FROM difference_holiday_settings WHERE id=1")).scalar()
+@st.cache_data(ttl=30, show_spinner=False)
+def read_difference_holiday_setting():
+    with get_engine().connect() as conn:
+        effect = conn.execute(text("SELECT effect FROM difference_holiday_settings WHERE id=1")).scalar()
     return effect if effect in DIFF_HOLIDAYS else "off"
+
+def difference_holiday_setting(new_effect=None):
+    if new_effect is None:
+        try:
+            return read_difference_holiday_setting()
+        except Exception:
+            with get_engine().begin() as conn:
+                conn.execute(text("""CREATE TABLE IF NOT EXISTS difference_holiday_settings (
+                    id SMALLINT PRIMARY KEY, effect VARCHAR(20) NOT NULL DEFAULT 'off',
+                    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())"""))
+                conn.execute(text("INSERT INTO difference_holiday_settings(id,effect) VALUES(1,'off') ON CONFLICT(id) DO NOTHING"))
+            read_difference_holiday_setting.clear()
+            return read_difference_holiday_setting()
+    if new_effect not in DIFF_HOLIDAYS:
+        raise ValueError("Невалиден празничен ефект")
+    with get_engine().begin() as conn:
+        conn.execute(text("UPDATE difference_holiday_settings SET effect=:effect,updated_at=NOW() WHERE id=1"), {"effect":new_effect})
+    read_difference_holiday_setting.clear()
+    return new_effect
 
 def difference_holiday_animation(effect):
     symbols={"snow":["❄️"],"march":["🔴","⚪"],"liberation":["🇧🇬"],
@@ -2252,6 +2265,69 @@ def to_tsv(df):
     return df.to_csv(index=False, sep="\t")
 
 # ======================================================
+# FAST NAVIGATION / EDITOR DISPLAY FORMATS
+# ======================================================
+EDITOR_MONEY_COLUMNS = ("Price", "Стойност тотал от Нави")
+EDITOR_QTY_COLUMNS = ("QTY", "Received QTY", "Difference")
+EDITOR_DATE_COLUMNS = ("Invoice Date", "Дата на подаване", "Дата на обработка на докумнет", "Receipt Date")
+
+@st.cache_data(show_spinner=False, max_entries=3)
+def cached_differences_excel(df):
+    buffer = io.BytesIO()
+    with pd.ExcelWriter(buffer, engine="openpyxl") as writer:
+        with_display_spacers(df).to_excel(writer, index=False, sheet_name="Differences")
+    return buffer.getvalue()
+
+def format_editor_value(value, kind):
+    original = clean_text(value)
+    if not original:
+        return original
+    if kind == "date":
+        parsed = pd.to_datetime(original, dayfirst=True, errors="coerce")
+        return parsed.strftime("%d.%m.%Y") if pd.notna(parsed) else original
+    try:
+        number = float(original.replace(" ", "").replace("\u00a0", "").replace(",", "."))
+        if not pd.notna(number) or not __import__("math").isfinite(number):
+            return original
+        if kind == "money":
+            return f"{number:.2f}".replace(".", ",")
+        return f"{number:g}".replace(".", ",")
+    except (ValueError, OverflowError):
+        return original
+
+def format_editor_dataframe(df):
+    formatted = df.copy()
+    for col in EDITOR_MONEY_COLUMNS:
+        if col in formatted:
+            formatted[col] = formatted[col].map(lambda x: format_editor_value(x, "money"))
+    for col in EDITOR_QTY_COLUMNS:
+        if col in formatted:
+            formatted[col] = formatted[col].map(lambda x: format_editor_value(x, "qty"))
+    for col in EDITOR_DATE_COLUMNS:
+        if col in formatted:
+            formatted[col] = formatted[col].map(lambda x: format_editor_value(x, "date"))
+    return formatted
+
+def restore_editor_values(edited, original, displayed):
+    """Keep exact stored TEXT for unchanged cells; do not alter IDs or row order."""
+    restored = edited.copy()
+    if not all("id" in df for df in (restored, original, displayed)):
+        return restored
+    # Reindex by row position only when row identity matches; new/deleted rows stay editable.
+    count = min(len(restored), len(original), len(displayed))
+    matching_ids = (restored["id"].iloc[:count].astype(str).reset_index(drop=True)
+                    == original["id"].iloc[:count].astype(str).reset_index(drop=True))
+    for col in (*EDITOR_MONEY_COLUMNS, *EDITOR_QTY_COLUMNS, *EDITOR_DATE_COLUMNS):
+        if col not in restored or col not in original:
+            continue
+        same_value = (restored[col].iloc[:count].astype(str).reset_index(drop=True)
+                      == displayed[col].iloc[:count].astype(str).reset_index(drop=True))
+        positions = (matching_ids & same_value).to_numpy().nonzero()[0]
+        if len(positions):
+            restored.iloc[positions, restored.columns.get_loc(col)] = original.iloc[positions][col].to_numpy()
+    return restored
+
+# ======================================================
 # STATE
 # ======================================================
 
@@ -2616,7 +2692,8 @@ def render_differences_fast_selection():
         .tolist()
     )
 
-    display_df_for_editor = with_display_spacers(display_df)
+    formatted_display_df = format_editor_dataframe(display_df)
+    display_df_for_editor = with_display_spacers(formatted_display_df)
 
     if "✅ Избор" not in display_df_for_editor.columns:
         display_df_for_editor.insert(
@@ -2640,6 +2717,9 @@ def render_differences_fast_selection():
                 "id",
                 disabled=True
             ),
+            **{col: st.column_config.TextColumn(col, help="Дата: ДД.ММ.ГГГГ") for col in EDITOR_DATE_COLUMNS},
+            **{col: st.column_config.TextColumn(col, help="Цена с два десетични знака") for col in EDITOR_MONEY_COLUMNS},
+            **{col: st.column_config.TextColumn(col, help="Числова стойност") for col in EDITOR_QTY_COLUMNS},
             "СТАТУС - Попълва се от централата!": st.column_config.SelectboxColumn(
                 "СТАТУС - Попълва се от централата!",
                 options=STATUS_OPTIONS,
@@ -2650,6 +2730,7 @@ def render_differences_fast_selection():
     )
 
     edited_df = edited_df.loc[:, ~edited_df.columns.duplicated()].copy()
+    edited_df = restore_editor_values(edited_df, display_df, formatted_display_df)
 
     if "id" not in edited_df.columns:
         edited_df.insert(
@@ -2919,27 +3000,11 @@ def render_differences_fast_selection():
     c1, c2, c3 = st.columns([1, 1, 5])
 
     with c1:
-        excel_buffer = io.BytesIO()
-
-        export_df = st.session_state.differences_df.copy()
-        if "id" in export_df.columns:
-            export_df = export_df.drop(
-                columns=["id"]
-            )
-
-        with pd.ExcelWriter(
-            excel_buffer,
-            engine="openpyxl"
-        ) as writer:
-            with_display_spacers(export_df).to_excel(
-                writer,
-                index=False,
-                sheet_name="Differences"
-            )
-
+        export_df = st.session_state.differences_df.drop(columns=["id"], errors="ignore")
+        excel_data = cached_differences_excel(export_df)
         st.download_button(
             "📥 Export Excel",
-            data=excel_buffer.getvalue(),
+            data=excel_data,
             file_name="Differences.xlsx",
             mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
             key="differences_excel_export"
