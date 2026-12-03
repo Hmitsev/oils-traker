@@ -82,6 +82,8 @@ DIFFERENCES_COLUMNS = [
     "СТАТУС - Попълва се от централата!",
     "№ документа за разлики",
     "Дата на обработка на докумнет",
+    "Намерени БРОЙКИ (след подаването им)",
+    "Подадена информация към дост. за намерени бройки след подаването им (ДАТА)",
     "Receipt Date",
     "Brand",
     "PM Responsible",
@@ -2268,8 +2270,8 @@ def to_tsv(df):
 # FAST NAVIGATION / EDITOR DISPLAY FORMATS
 # ======================================================
 EDITOR_MONEY_COLUMNS = ("Price", "Стойност тотал от Нави")
-EDITOR_QTY_COLUMNS = ("QTY", "Received QTY", "Difference")
-EDITOR_DATE_COLUMNS = ("Invoice Date", "Дата на подаване", "Дата на обработка на докумнет", "Receipt Date")
+EDITOR_QTY_COLUMNS = ("QTY", "Received QTY", "Difference", "Намерени БРОЙКИ (след подаването им)")
+EDITOR_DATE_COLUMNS = ("Invoice Date", "Дата на подаване", "Дата на обработка на докумнет", "Подадена информация към дост. за намерени бройки след подаването им (ДАТА)", "Receipt Date")
 
 @st.cache_data(show_spinner=False, max_entries=3)
 def cached_differences_excel(df):
@@ -3041,8 +3043,19 @@ def render_differences_fast_selection():
                     for col in DIFFERENCES_COLUMNS
                 }
 
-                # 27 Excel колони с празни L и S или старите 25 колони.
-                pasted_columns = list(with_display_spacers(pd.DataFrame(columns=DIFFERENCES_COLUMNS)).columns) if len(values) >= len(DIFFERENCES_COLUMNS) + 2 else DIFFERENCES_COLUMNS
+                # Поддръжка на старите 25/27 и новите 27/29 колони.
+                # При 27 колони запазваме стария Excel формат с празни L и S.
+                old_columns = [c for c in DIFFERENCES_COLUMNS if c not in (
+                    "Намерени БРОЙКИ (след подаването им)", "Подадена информация към дост. за намерени бройки след подаването им (ДАТА)"
+                )]
+                if len(values) == len(old_columns):
+                    pasted_columns = old_columns
+                elif len(values) == len(old_columns) + 2:
+                    pasted_columns = list(with_display_spacers(pd.DataFrame(columns=old_columns)).columns)
+                elif len(values) >= len(DIFFERENCES_COLUMNS) + 2:
+                    pasted_columns = list(with_display_spacers(pd.DataFrame(columns=DIFFERENCES_COLUMNS)).columns)
+                else:
+                    pasted_columns = DIFFERENCES_COLUMNS
                 for col, value in zip(pasted_columns, values):
                     if col in row:
                         row[col] = value.strip()
