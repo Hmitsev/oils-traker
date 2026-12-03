@@ -234,7 +234,7 @@ def get_base64_image(file_path):
     return encoded
 
 
-bg_image = get_base64_image("app_16_webp.py")
+bg_image = get_base64_image("background.webp")
 
 st.markdown(
     f"""
@@ -245,7 +245,7 @@ st.markdown(
    =========================== */
 
 .stApp {{
-    background-image: url("data:image/png;base64,{bg_image}");
+    background-image: url("data:image/webp;base64,{bg_image}");
     background-size: cover;
     background-position: center;
     background-repeat: no-repeat;
