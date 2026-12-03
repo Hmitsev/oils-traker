@@ -2991,7 +2991,10 @@ def render_differences_fast_selection():
     c1, c2, c3 = st.columns([1, 1, 5])
 
     with c1:
-        export_df = st.session_state.differences_df.drop(columns=["id"], errors="ignore")
+        # Export exactly the rows shown by the current search and filters.
+        # Use the edited table so changes visible in the editor are included.
+        export_df = edited_data_df.drop(columns=["id"], errors="ignore")
+        export_df = export_df.reindex(columns=DIFFERENCES_COLUMNS, fill_value="")
         excel_data = cached_differences_excel(export_df)
         st.download_button(
             "📥 Export Excel",
