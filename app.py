@@ -687,7 +687,8 @@ def load_cross_reference_lookup():
                 file,
                 dtype=str,
                 keep_default_na=False,
-                encoding="utf-8-sig"
+                encoding="utf-8-sig",
+                usecols=lambda column: column in ("Item No.", "Cross-Reference No."),
             )
 
         except Exception:
@@ -699,7 +700,7 @@ def load_cross_reference_lookup():
         if "Cross-Reference No." not in df.columns:
             continue
 
-        df = df[["Item No.", "Cross-Reference No."]].copy()
+        # Само нужните две колони вече са прочетени от архива.
 
         df["Item No."] = df["Item No."].map(normalize_key)
 
@@ -1911,19 +1912,14 @@ def read_new_claims_upload(uploaded_file):
         errors="coerce"
     ).fillna(0)
 
-    for idx in result.index:
-
-        if qty_numeric.iloc[idx] == 0:
-
-            internal_no = normalize_key(
-                result.at[idx, "Вътрешен номер"]
-            )
-
-            if internal_no in price_lookup:
-
-                result.at[idx, "Price"] = (
-                    price_lookup[internal_no]
-                )
+    # Векторно попълване само за нулеви количества.
+    # Запазва оригиналната цена при липсващ запис в справочника.
+    zero_qty = qty_numeric.eq(0)
+    if zero_qty.any() and price_lookup:
+        internal_keys = result.loc[zero_qty, "Вътрешен номер"].map(normalize_key)
+        replacement_prices = internal_keys.map(price_lookup)
+        valid_prices = replacement_prices.notna()
+        result.loc[replacement_prices.index[valid_prices], "Price"] = replacement_prices.loc[valid_prices]
 
     # QTY идва от Sheet1 Quantity
     result["QTY"] = sheet1["Quantity"]
