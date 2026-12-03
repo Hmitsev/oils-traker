@@ -1671,6 +1671,73 @@ def autofill_claims_from_master(claims_df, master_df):
     return result
 
 
+# Special submission methods extracted from the "вендори" worksheet, column F.
+# Zero/empty means standard submission and is intentionally left blank.
+SPECIAL_SUBMISSION_BY_VENDOR = {'VEN0000263': 'дел+позицията в деливърито',
+ 'VEN0000287': '4 дни срок!',
+ 'VEN0000375': 'бланка',
+ 'VEN0000779': 'деливъри задължително',
+ 'VEN0000941': 'Проверка в списъка на Сашо в табче ЕЛРИНГ!',
+ 'VEN0001078': '4 дни срок!',
+ 'VEN0001138': 'бланка',
+ 'VEN0001241': 'бланка',
+ 'VEN0001243': 'бланка',
+ 'VEN0001254': 'бланка',
+ 'VEN0001259': 'teccom-portal.tecalliance.net/returns/claimlist',
+ 'VEN0001260': 'https://teccom-portal.tecalliance.net/returns/claimlist',
+ 'VEN0001277': 'https://partnerportal.dieseltechnic.com/en/infocenter/forms',
+ 'VEN0001317': 'https://afjt3vcvh.accounts.ondemand.com/saml2/idp/sso/afjt3vcvh.accounts.ondemand.com',
+ 'VEN0001327': 'да се подава номерът, който започва с 3',
+ 'VEN0001367': 'нова процедура',
+ 'VEN0001590': 'mail + искат salec doc,line, package number',
+ 'VEN0001711': 'teccom-portal.tecalliance.net/returns/claimlist',
+ 'VEN0001842': 'https://afjt3vcvh.accounts.ondemand.com/saml2/idp/sso/afjt3vcvh.accounts.ondemand.com',
+ 'VEN0002107': 'бланка',
+ 'VEN0002547': 'teccom-portal.tecalliance.net/returns/claimlist',
+ 'VEN0002668': 'https://afjt3vcvh.accounts.ondemand.com/saml2/idp/sso/afjt3vcvh.accounts.ondemand.com',
+ 'VEN0003043': 'https://afjt3vcvh.accounts.ondemand.com/saml2/idp/sso/afjt3vcvh.accounts.ondemand.com',
+ 'VEN0003409': 'бланка',
+ 'VEN0003781': 'НЕ КЕЙС!',
+ 'VEN0003948': 'package/sales doc+line',
+ 'VEN0003964': 'деливъри №'}
+SPECIAL_SUBMISSION_BY_NAME = {'ALKAR AUTOMOTIVE S.A.U.': 'деливъри №',
+ 'ASSO MARMITTE SRL': 'да се подава номерът, който започва с 3',
+ 'CONTITECH ANTRIEBSSYSTEME GMBH': 'дел+позицията в деливърито',
+ 'DE-GA OTOMOTİV SAN VE TİC A.Ş': 'бланка',
+ 'DIESEL TECHNIC SE': 'https://partnerportal.dieseltechnic.com/en/infocenter/forms',
+ 'DUBHE S.R.L.': 'бланка',
+ 'ELRINGKLINGER AG': 'Проверка в списъка на Сашо в табче ЕЛРИНГ!',
+ 'EUROBUMP OTOMOTIV SANAYI VE TICARET ANONIM SIRKETI': 'балнка',
+ 'FEDERAL MOGUL GLOBAL AFTERMARKET EMEA BVBA HUNGARI': 'https://afjt3vcvh.accounts.ondemand.com/saml2/idp/sso/afjt3vcvh.accounts.ondemand.com',
+ 'FEDERAL-MOGUL GLOBAL AFTERMARKET EMEA BV': 'https://afjt3vcvh.accounts.ondemand.com/saml2/idp/sso/afjt3vcvh.accounts.ondemand.com',
+ 'FEDERAL-MOGUL GLOBAL AFTERMARKET EMEA BV.': 'https://afjt3vcvh.accounts.ondemand.com/saml2/idp/sso/afjt3vcvh.accounts.ondemand.com',
+ 'FEDERAL-MOGUL GLOBAL AFTERMARKET EMEA BV.PL': 'https://afjt3vcvh.accounts.ondemand.com/saml2/idp/sso/afjt3vcvh.accounts.ondemand.com',
+ 'FRECCIA INTERNATIONAL S.R.L.': 'бланка',
+ 'HERTH+BUSS MOBILITY SOLUTIONS GMBH & CO. KG': 'https://teccom-portal.tecalliance.net/returns/claimlist',
+ 'INTER CARS SA HSN TUNNEL': 'нова процедура',
+ 'KYB EUROPE GMBH': 'бланка',
+ 'MAGNETI MARELLI AFTERMARKET': 'бланка',
+ 'MAHLE AFTERMARKET GMBH': 'teccom-portal.tecalliance.net/returns/claimlist',
+ 'MAHLE AFTERMARKET ITALY S.P.A': 'teccom-portal.tecalliance.net/returns/claimlist',
+ 'MAHLE AFTERMARKET POLAND': 'teccom-portal.tecalliance.net/returns/claimlist',
+ 'OSRAM D.O.O': '4 дни срок!',
+ 'PHINIA DELPHI UK LTD': 'бланка',
+ 'ROBERT BOSCH S.R.L.': 'деливъри задължително',
+ 'SKF EUROTRADE AB': 'mail + искат salec doc,line, package number',
+ 'SKF VERTEVO BELGIUM NV': 'package/sales doc+line',
+ 'TYC EUROPE B.V.': 'бланка',
+ 'TYC EUROPE B.V. IMPORT CHINA': 'бланка',
+ 'ZF FRIEDRICHSHAFEN AG_CZ': 'НЕ КЕЙС!',
+ 'ОСРАМ ЕООД': '4 дни срок!'}
+AMBIGUOUS_SUBMISSION_VENDOR_IDS = ['VEN0003080']
+
+def submission_method_for_new_claim(vendor_no, vendor_name):
+    vendor = str(vendor_no or "").strip().upper()
+    name = str(vendor_name or "").strip().upper()
+    if vendor in AMBIGUOUS_SUBMISSION_VENDOR_IDS:
+        return SPECIAL_SUBMISSION_BY_NAME.get(name, "")
+    return SPECIAL_SUBMISSION_BY_VENDOR.get(vendor, "")
+
 def read_new_claims_upload(uploaded_file):
     """
     Чете директно два листа от upload файла:
@@ -1737,38 +1804,8 @@ def read_new_claims_upload(uploaded_file):
 
     price_lookup = load_price_lookup()
 
-    # ==================================================
-    # SHAREPOINT LOOKUP - НАЧИН НА ПОДАВАНЕ
-    # ==================================================
-
-    submit_lookup = {}
-
-    try:
-        sharepoint_df = pd.read_excel(
-            "Sharepoint_Разлики_2026.xlsx",
-            dtype=str,
-            engine="openpyxl"
-        ).fillna("")
-
-        sharepoint_df = normalize_columns(sharepoint_df)
-
-        if (
-            "Name" in sharepoint_df.columns
-            and "линк към сайт или спец.бланка" in sharepoint_df.columns
-        ):
-            submit_lookup = dict(
-                zip(
-                    sharepoint_df["Name"]
-                    .astype(str)
-                    .str.strip()
-                    .str.upper(),
-                    sharepoint_df["линк към сайт или спец.бланка"]
-                    .astype(str)
-                )
-            )
-
-    except Exception:
-        submit_lookup = {}
+    # Submission instructions are assigned only to newly imported claims.
+    # The lookup is embedded in this app and does not read SharePoint at runtime.
 
     required_sheet1_columns = [
         "Location Code",
@@ -1865,12 +1902,10 @@ def read_new_claims_upload(uploaded_file):
 
     result["Vendor No"] = sheet1["Buy-from Vendor No_"]
 
-    result["Начин на подаване"] = result["Доставчик"].apply(
-        lambda x: submit_lookup.get(
-            str(x).strip().upper(),
-            ""
-        )
-    )
+    result["Начин на подаване"] = [
+        submission_method_for_new_claim(vendor, name)
+        for vendor, name in zip(result["Vendor No"], result["Доставчик"])
+    ]
 
     result["Номер прием"] = sheet1["Receipt No"]
 
@@ -2049,9 +2084,8 @@ def read_new_claims_upload(uploaded_file):
 
         extra_row["Vendor No"] = diff_vendor_no
 
-        extra_row["Начин на подаване"] = submit_lookup.get(
-            diff_supplier.strip().upper(),
-            ""
+        extra_row["Начин на подаване"] = submission_method_for_new_claim(
+            diff_vendor_no, diff_supplier
         )
 
         extra_row["Номер прием"] = diff_receipt_no
