@@ -3616,6 +3616,76 @@ elif st.session_state.page == "Счетоводство":
             height=240,
             key="accounting_selected_copy_text"
         )
+    # Accounting email template: clipboard only, based on the current edited queue.
+    if not edited_accounting.empty:
+        import streamlit.components.v1 as components
+        import json
+        accounting_labels = ["Вътр.№", "Активен №", "К-во", "Документ №", "Дата на док.", "клетка"]
+        accounting_fields = [
+            "Вътрешен номер", "Активен номер", "Difference",
+            "№ документа за разлики", "Дата на обработка на докумнет",
+            "Тип операция",
+        ]
+        # The editor stores a different source spelling for the document date.
+        accounting_fields[4] = "Дата на обработка на документ"
+        if accounting_fields[4] not in edited_accounting.columns:
+            accounting_fields[4] = "Дата на обработка на докумнет"
+        accounting_fields[4] = next((c for c in edited_accounting.columns if c.startswith("Дата на обработка")), accounting_fields[4])
+        head_style = "background:#2f3b2c;color:#ffffff;border:1px solid #a0a0a0;padding:7px;font-weight:bold;text-align:center;"
+        cell_style = "border:1px solid #999;padding:5px 7px;color:#222;background:#fff;"
+        th = "".join(f'<th style="{head_style}">{html.escape(label)}</th>' for label in accounting_labels)
+        rows_html = []
+        for _, record in edited_accounting.iterrows():
+            cells = []
+            for field in accounting_fields:
+                value = clean_text(record.get(field, ""))
+                style = cell_style
+                if field == "Difference":
+                    try:
+                        n = float(value.replace(" ", "").replace(",", "."))
+                        if n < 0:
+                            style += "color:#d04b2b;font-weight:bold;"
+                        elif n > 0:
+                            style += "color:#16823b;font-weight:bold;"
+                    except ValueError:
+                        pass
+                cells.append(f'<td style="{style}">{html.escape(value) or "&nbsp;"}</td>')
+            rows_html.append("<tr>" + "".join(cells) + "</tr>")
+        accounting_mail_html = (
+            '<div style="font-family:Arial,sans-serif;font-size:15px;line-height:1.6;color:#222;background:#fff;">'
+            '<p>Здравейте,</p><br>'
+            '<p>Приемът по приложеното/ите дебитно известие/я за подадени от нас разлики е направен.<br>'
+            'Прилагам кредитно/и известие/я.<br>'
+            'Подробни данни ще намерите във файла:<br>'
+            'Inter Cars S.A\\IC BG Intranet - Differences 2027</p><br>'
+            '<table cellpadding="0" cellspacing="0" style="border-collapse:collapse;font-family:Arial,sans-serif;font-size:13px;">'
+            '<thead><tr>' + th + '</tr></thead><tbody>' + "".join(rows_html) + '</tbody></table></div>'
+        )
+        st.markdown("#### 📋 Копирай оформеното писмо към Счетоводство")
+        preview = '<!doctype html><html><head><meta charset="utf-8"></head><body style="padding:12px;background:#fff;">' + accounting_mail_html + '</body></html>'
+        components.html(preview, height=min(800, 310 + 35 * len(edited_accounting)), scrolling=True)
+        copy_markup = '''<div style="font-family:Arial,sans-serif;">
+          <button type="button" id="copy-accounting" style="padding:12px 18px;cursor:pointer;">📋 Копирай текста и таблицата</button>
+          <span id="accounting-result" role="status" style="margin-left:12px;"></span></div>
+          <script>
+          const richHtml = PAYLOAD;
+          document.getElementById('copy-accounting').addEventListener('click', async () => {
+            const status = document.getElementById('accounting-result');
+            try {
+              if (!navigator.clipboard || !window.ClipboardItem) throw new Error('Clipboard API unavailable');
+              const plain = new DOMParser().parseFromString(richHtml, 'text/html').body.textContent;
+              await navigator.clipboard.write([new ClipboardItem({
+                'text/html': new Blob([richHtml], {type:'text/html'}),
+                'text/plain': new Blob([plain], {type:'text/plain'})
+              })]);
+              status.textContent = '✅ Копирано! Постави в Outlook с Ctrl+V.';
+            } catch (e) {
+              status.textContent = '⚠️ Браузърът блокира копирането.';
+            }
+          });
+          </script>'''.replace('PAYLOAD', json.dumps(accounting_mail_html, ensure_ascii=False))
+        components.html(copy_markup, height=85)
+
 # ======================================================
 # PAGE: SUPPLIER
 # ======================================================
