@@ -2955,8 +2955,36 @@ def render_differences_fast_selection():
     if "differences_bulk_selected_ids" in st.session_state:
         display_df_for_editor["✅ Избор"] = display_df_for_editor["id"].map(clean_text).isin(st.session_state["differences_bulk_selected_ids"])
 
+    # Horizontal navigation without dragging the browser scrollbar.
+    # column_order only changes visible columns; the full dataframe is still
+    # passed to the editor, preserving hidden values and database row IDs.
+    nav_cols = [c for c in display_df_for_editor.columns if c != "✅ Избор"]
+    nav_step = 4
+    nav_size = 9
+    nav_max = max(0, len(nav_cols) - nav_size)
+    nav_pos = min(max(0, st.session_state.get("dif_nav_position", 0)), nav_max)
+    st.session_state["dif_nav_position"] = nav_pos
+    nav_left, nav_label, nav_right, nav_all = st.columns([1, 3, 1, 1.4])
+    with nav_left:
+        if st.button("◀️ Наляво", key="dif_nav_left", disabled=nav_pos == 0):
+            nav_pos = max(0, nav_pos - nav_step)
+            st.session_state["dif_nav_position"] = nav_pos
+    with nav_right:
+        if st.button("Надясно ▶️", key="dif_nav_right", disabled=nav_pos >= nav_max):
+            nav_pos = min(nav_max, nav_pos + nav_step)
+            st.session_state["dif_nav_position"] = nav_pos
+    with nav_all:
+        show_all_columns = st.toggle("Всички колони", value=False, key="dif_nav_all_columns")
+    with nav_label:
+        st.caption("↔️ Колони: всички" if show_all_columns else f"↔️ Колони {nav_pos + 1}–{min(len(nav_cols), nav_pos + nav_size)} от {len(nav_cols)}")
+    nav_visible_cols = list(display_df_for_editor.columns) if show_all_columns else (
+        (["✅ Избор"] if "✅ Избор" in display_df_for_editor.columns else [])
+        + nav_cols[nav_pos:nav_pos + nav_size]
+    )
+
     edited_df = st.data_editor(
         display_df_for_editor,
+        column_order=nav_visible_cols,
         use_container_width=True,
         hide_index=True,
         num_rows="dynamic",
