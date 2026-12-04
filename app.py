@@ -3734,19 +3734,10 @@ elif st.session_state.page == "Към Доставчик":
             '<br>' + table + '<br><br>'
             '<p>In case of short shipment, please proceed with issuing a credit note.<br>'
             'In case of over shipment we request a debit note, unless otherwise specified.</p>'
-            '<br><p>Поздрави / Best regards<br>'
-            '<strong style="color:#b53b3b;">Hristo Mitsev</strong><br>'
-            '<strong>Senior Specialist Logistics</strong><br>'
-            'Старши специалист логистика<br>'
-            'Mob. +359 894 258 522</p></div>'
+            '</div>'
         )
 
-    st.markdown("#### 📧 Подготви имейл към доставчик")
-    mail_col, _mail_space = st.columns([2, 3])
-    with mail_col:
-        mail_to = st.text_input("Имейл на получателя", key="supplier_mailto_to", placeholder="name@company.com").strip()
-        mail_subject = st.text_input("Тема", value="Differences Report - Supplier", key="supplier_mailto_subject")
-
+    st.markdown("#### 📋 Копирай оформеното писмо и таблицата")
     if edited_supplier.empty:
         st.caption("Първо добави редове към доставчик.")
     else:
@@ -3785,27 +3776,6 @@ elif st.session_state.page == "Към Доставчик":
           });
           </script>'''.replace('PAYLOAD', clipboard_payload)
         components.html(copy_ui, height=85)
-        st.download_button(
-            "⬇️ Свали оформеното писмо (HTML) - резервен вариант",
-            data=preview_document.encode("utf-8"),
-            file_name="Supplier_Claim_Email.html", mime="text/html",
-            key="supplier_email_html_download",
-        )
-        st.caption("Ако копирането е блокирано, отвори сваления HTML файл, "
-                   "маркирай съдържанието с Ctrl+A, копирай с Ctrl+C и постави в Outlook.")
-
-        if re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", mail_to):
-            # No plain-text table here: user pastes the formatted version.
-            mailto = ("mailto:" + url_quote(mail_to, safe="@")
-                      + "?subject=" + url_quote(mail_subject, safe=""))
-            st.markdown('<a href="' + html.escape(mailto, quote=True)
-                        + '" style="display:inline-block;padding:12px 20px;background:white;color:black;'
-                        + 'border:2px solid black;font-weight:bold;text-decoration:none">'
-                        + '📧 Отвори имейл в Outlook (след това Ctrl+V)</a>',
-                        unsafe_allow_html=True)
-        else:
-            st.caption("Въведи валиден имейл адрес, за да отвориш Outlook.")
-        st.caption("Нищо не се изпраща автоматично. Outlook Drafts не се създава през mailto.")
 # ======================================================
 # PAGE: ADMIN
 # ======================================================
