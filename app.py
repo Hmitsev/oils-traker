@@ -2863,10 +2863,33 @@ def render_differences_fast_selection():
             default=[c for c in (saved_config or {}).get("columns", DIF_DOC_COLUMNS) if c in ["✅ Избор"] + list(with_display_spacers(view_df).columns)],
             key="dif_doc_columns_editor",
         )
+        # Explicit pixel widths are supported by Streamlit; drag widths cannot
+        # be read back from st.data_editor. Store them in the saved view JSON.
+        st.markdown("**📐 Размери на колоните**")
+        width_options = list(dict.fromkeys(view_columns + ["✅ Избор"]))
+        saved_widths = (saved_config or {}).get("widths", {})
+        width_choice = st.selectbox("Колона за оразмеряване", width_options, key="dif_doc_width_choice")
+        current_width = int(saved_widths.get(width_choice, 180))
+        width_value = st.number_input(
+            "Ширина (пиксели)", min_value=65, max_value=900,
+            value=max(65, min(900, current_width)), step=10,
+            key="dif_doc_width_pixels_" + width_choice,
+        )
+        if st.button("💾 Запази размерите", key="dif_doc_save_width"):
+            try:
+                cfg = load_saved_view("view dif doc") or {"columns": view_columns, "filters": DIF_DOC_FILTERS}
+                widths = dict(cfg.get("widths", {}))
+                widths[width_choice] = int(width_value)
+                cfg["widths"] = widths
+                save_named_view("view dif doc", cfg)
+                st.success(f"Запазена ширина за {width_choice}: {width_value} px")
+                st.rerun()
+            except Exception as exc:
+                st.error(f"Неуспешен запис на размерите: {exc}")
         vc1, vc2, vc3 = st.columns(3)
         with vc1:
             if st.button("💾 Запази view dif doc", key="save_dif_doc"):
-                cfg = {"columns": view_columns, "filters": {k: st.session_state.get(k, v) for k, v in DIF_DOC_FILTERS.items()}}
+                cfg = {"columns": view_columns, "filters": {k: st.session_state.get(k, v) for k, v in DIF_DOC_FILTERS.items()}, "widths": (saved_config or {}).get("widths", {})}
                 try:
                     save_named_view("view dif doc", cfg)
                     st.session_state["dif_doc_reset_multiselect"] = True
@@ -2934,6 +2957,22 @@ def render_differences_fast_selection():
         if "✅ Избор" not in editor_column_order:
             editor_column_order.insert(0, "✅ Избор")
 
+    # Load per-column widths without altering existing editing types.
+    view_widths = {}
+    if active_view_columns is not None:
+        try:
+            view_widths = (load_saved_view("view dif doc") or {}).get("widths", {})
+        except Exception:
+            view_widths = {}
+    width_column_config = {
+        col: st.column_config.Column(width=max(65, min(900, int(px))))
+        for col, px in view_widths.items()
+        if col in display_df_for_editor.columns and col not in (
+            ["✅ Избор", "id", "СТАТУС - Попълва се от централата!"]
+            + EDITOR_DATE_COLUMNS + EDITOR_MONEY_COLUMNS + EDITOR_QTY_COLUMNS
+        )
+    }
+
     edited_df = st.data_editor(
         display_df_for_editor,
         column_order=editor_column_order,
@@ -2944,20 +2983,23 @@ def render_differences_fast_selection():
         column_config={
             "✅ Избор": st.column_config.CheckboxColumn(
                 "✅ Избор",
-                required=False
+                required=False,
+                width=view_widths.get("✅ Избор"),
             ),
             "id": st.column_config.TextColumn(
                 "id",
                 disabled=True
             ),
-            **{col: st.column_config.TextColumn(col, help="Дата: ДД.ММ.ГГГГ") for col in EDITOR_DATE_COLUMNS},
-            **{col: st.column_config.TextColumn(col, help="Цена с два десетични знака") for col in EDITOR_MONEY_COLUMNS},
-            **{col: st.column_config.TextColumn(col, help="Числова стойност") for col in EDITOR_QTY_COLUMNS},
+            **{col: st.column_config.TextColumn(col, help="Дата: ДД.ММ.ГГГГ", width=view_widths.get(col)) for col in EDITOR_DATE_COLUMNS},
+            **{col: st.column_config.TextColumn(col, help="Цена с два десетични знака", width=view_widths.get(col)) for col in EDITOR_MONEY_COLUMNS},
+            **{col: st.column_config.TextColumn(col, help="Числова стойност", width=view_widths.get(col)) for col in EDITOR_QTY_COLUMNS},
             "СТАТУС - Попълва се от централата!": st.column_config.SelectboxColumn(
                 "СТАТУС - Попълва се от централата!",
                 options=STATUS_OPTIONS,
                 required=False,
-            )
+                width=view_widths.get("СТАТУС - Попълва се от централата!"),
+            ),
+            **width_column_config,
         },
         key="differences_editor_" + hashlib.md5("|".join(original_visible_ids).encode("utf-8")).hexdigest()[:12]
     )
