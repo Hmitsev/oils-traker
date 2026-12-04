@@ -390,8 +390,30 @@ hr {{
 [data-testid="stDataFrame"] ::-webkit-scrollbar-thumb {{ background: #a6a6a6 !important; border: 1px solid #303030 !important; border-radius: 10px !important; min-width: 55px; }}
 [data-testid="stDataEditor"] ::-webkit-scrollbar-track,
 [data-testid="stDataFrame"] ::-webkit-scrollbar-track {{ background: #292929 !important; }}
-/* Glide Data Grid uses its own scroll container on some Streamlit versions. */
-[data-testid="stDataEditor"] .dvn-scroller {{ scrollbar-width: auto !important; scrollbar-color: #a6a6a6 #292929 !important; }}
+/* Target the actual Glide Data Grid scrolling element, not just its wrapper. */
+[data-testid="stDataEditor"] .dvn-scroller,
+[data-testid="stDataEditor"] [class*="dvn-scroller"],
+[data-testid="stDataEditor"] [class*="scrolling-container"] {{
+    scrollbar-width: auto !important;
+    scrollbar-color: #e5e7eb #343434 !important;
+}}
+[data-testid="stDataEditor"] .dvn-scroller::-webkit-scrollbar,
+[data-testid="stDataEditor"] [class*="dvn-scroller"]::-webkit-scrollbar,
+[data-testid="stDataEditor"] [class*="scrolling-container"]::-webkit-scrollbar {{
+    height: 32px !important;
+}}
+[data-testid="stDataEditor"] .dvn-scroller::-webkit-scrollbar-thumb,
+[data-testid="stDataEditor"] [class*="dvn-scroller"]::-webkit-scrollbar-thumb,
+[data-testid="stDataEditor"] [class*="scrolling-container"]::-webkit-scrollbar-thumb {{
+    background: #e5e7eb !important;
+    border: 2px solid #343434 !important;
+    border-radius: 10px !important;
+}}
+[data-testid="stDataEditor"] .dvn-scroller::-webkit-scrollbar-track,
+[data-testid="stDataEditor"] [class*="dvn-scroller"]::-webkit-scrollbar-track,
+[data-testid="stDataEditor"] [class*="scrolling-container"]::-webkit-scrollbar-track {{
+    background: #343434 !important;
+}}
 </style>
 """,
     unsafe_allow_html=True
