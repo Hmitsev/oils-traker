@@ -2848,7 +2848,7 @@ def render_differences_fast_selection():
         view_df = view_df[mask]
 
     # Named view: selected columns and current filters, persistent in PostgreSQL.
-    view_expander_col, view_expander_space = st.columns([2, 5])
+    view_expander_space, view_expander_col = st.columns([5, 2])
     with view_expander_col:
         with st.expander("👁️ Запазени изгледи / view dif doc", expanded=False):
             try:
