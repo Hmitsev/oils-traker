@@ -2847,6 +2847,9 @@ def render_differences_fast_selection():
             False
         )
 
+    if "differences_bulk_selected_ids" in st.session_state:
+        display_df_for_editor["✅ Избор"] = display_df_for_editor["id"].map(clean_text).isin(st.session_state["differences_bulk_selected_ids"])
+
     edited_df = st.data_editor(
         display_df_for_editor,
         use_container_width=True,
@@ -2883,6 +2886,49 @@ def render_differences_fast_selection():
             "id",
             ""
         )
+
+    # Persist checkbox selections by immutable ID across filters and reruns.
+    selection_key = "differences_bulk_selected_ids"
+    if selection_key not in st.session_state:
+        st.session_state[selection_key] = set()
+    visible_ids = set(original_visible_ids)
+    checked_ids = set(edited_df.loc[edited_df["✅ Избор"].fillna(False).astype(bool), "id"].map(clean_text)) - {""}
+    st.session_state[selection_key] = (st.session_state[selection_key] - visible_ids) | checked_ids
+    bulk_ids = st.session_state[selection_key]
+    st.caption(f"✅ Избрани редове: {len(bulk_ids)}. Отметките се пазят и при смяна на филтър.")
+    bulk_col1, bulk_col2, bulk_col3 = st.columns([2, 1, 2])
+    with bulk_col1:
+        bulk_status = st.selectbox("Нов статус за избраните редове", [x for x in STATUS_OPTIONS if x], key="bulk_status_target")
+    with bulk_col2:
+        st.write("")
+        st.write("")
+        apply_bulk = st.button("✅ Смени статуса", disabled=not bulk_ids, key="apply_bulk_status")
+    with bulk_col3:
+        st.write("")
+        st.write("")
+        clear_bulk = st.button("✖ Изчисти отметките", key="clear_bulk_selection")
+    if clear_bulk:
+        st.session_state[selection_key] = set()
+        st.session_state.pop("differences_editor_" + hashlib.md5("|".join(original_visible_ids).encode("utf-8")).hexdigest()[:12], None)
+        st.rerun()
+    if apply_bulk:
+        ids_to_update = sorted(int(x) for x in bulk_ids if str(x).isdigit())
+        if ids_to_update:
+            try:
+                status_col = quote_postgres_identifier("СТАТУС - Попълва се от централата!")
+                with get_engine().begin() as conn:
+                    count = 0
+                    for row_id in ids_to_update:
+                        count += conn.execute(text(f"UPDATE differences SET {status_col} = :status WHERE id = :row_id"),
+                                              {"status": bulk_status, "row_id": row_id}).rowcount
+                load_differences_database.clear()
+                st.session_state.differences_df = load_differences_database()
+                st.session_state[selection_key] = set()
+                st.success(f"✅ Статусът е променен на {count} реда: {bulk_status}")
+                st.rerun()
+            except Exception as exc:
+                st.error(f"Неуспешна масова промяна: {exc}")
+                st.stop()
 
     selected_for_accounting = edited_df[
         edited_df["✅ Избор"] == True
