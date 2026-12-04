@@ -732,6 +732,85 @@ def load_cross_reference_lookup():
 
 
 # ======================================================
+# ADMIN: fill only missing supplier references in existing claims
+# ======================================================
+def refresh_missing_cross_references():
+    # Read fresh files on every click, independent of Streamlit's lookup cache.
+    # Prefer deployed ZIP; accept a plain CSV when no ZIP exists.
+    lookup = {}
+    ambiguous = set()
+    files_used = []
+    for number in (1, 2, 3):
+        zip_path = f"cross_ref_{number}.zip"
+        csv_path = f"cross_ref_{number}.csv"
+        path = zip_path if os.path.isfile(zip_path) else csv_path
+        if not os.path.isfile(path):
+            continue
+        try:
+            with (zipfile.ZipFile(path) if path.endswith(".zip") else open(path, "rb")) as source:
+                if path.endswith(".zip"):
+                    members = [n for n in source.namelist() if n.lower().endswith(".csv") and not n.endswith("/")]
+                    if len(members) != 1:
+                        raise ValueError(f"Expected one CSV in {path}; found {len(members)}")
+                    data = source.open(members[0])
+                else:
+                    data = source
+                # Stream rows to avoid loading three large cross-reference files at once.
+                import io as _io
+                reader = csv.DictReader(_io.TextIOWrapper(data, encoding="utf-8-sig", newline=""))
+                required = {"Item No.", "Cross-Reference No.", "Cross-Reference Type No."}
+                if not required.issubset(reader.fieldnames or []):
+                    raise ValueError(f"Missing columns in {path}")
+                for row in reader:
+                    item = normalize_key(row.get("Item No.", ""))
+                    vendor = clean_text(row.get("Cross-Reference Type No.", "")).upper()
+                    ref = clean_text(row.get("Cross-Reference No.", ""))
+                    if not item or not vendor or not ref:
+                        continue
+                    key = (item, vendor)
+                    if key in ambiguous:
+                        continue
+                    if key in lookup and lookup[key] != ref:
+                        ambiguous.add(key)
+                        del lookup[key]
+                    else:
+                        lookup[key] = ref
+            files_used.append(path)
+        except Exception as exc:
+            raise RuntimeError(f"Неуспешно прочитане на {path}: {exc}") from exc
+    if not files_used:
+        raise RuntimeError("Не са намерени cross_ref_1/2/3 ZIP или CSV файлове.")
+
+    changed = 0
+    skipped = 0
+    with get_engine().begin() as conn:
+        # Lock eligible rows during this update. Existing nonblank references are immutable.
+        candidates = conn.execute(text('''
+            SELECT id, "Вътрешен номер", "Vendor No"
+            FROM differences
+            WHERE "Ref. Number SUPPLIER" IS NULL
+               OR BTRIM("Ref. Number SUPPLIER") = ''
+            FOR UPDATE
+        ''')).fetchall()
+        update_sql = text('''
+            UPDATE differences SET "Ref. Number SUPPLIER" = :ref
+            WHERE id = :id AND ("Ref. Number SUPPLIER" IS NULL
+                                OR BTRIM("Ref. Number SUPPLIER") = '')
+        ''')
+        for row_id, item, vendor in candidates:
+            key = (normalize_key(item), clean_text(vendor).upper())
+            ref = lookup.get(key)
+            if ref:
+                changed += conn.execute(update_sql, {"ref": ref, "id": row_id}).rowcount
+            else:
+                skipped += 1
+    load_differences_database.clear()
+    load_cross_reference_lookup.clear()
+    st.session_state.differences_df = load_differences_database()
+    return changed, skipped, len(ambiguous), files_used
+
+
+# ======================================================
 # PRICE LOOKUP
 # ======================================================
 
@@ -3538,6 +3617,18 @@ elif st.session_state.page == "Админ":
         '<div class="section-title">⚙️ Администрация</div>',
         unsafe_allow_html=True
     )
+
+    st.subheader("🔄 Обнови Cross Reference")
+    st.caption("Попълва само празни Ref. Number SUPPLIER в PostgreSQL по Вътрешен номер + Vendor No. Съществуващите стойности, включително ръчните, не се променят. Нееднозначните съвпадения се пропускат.")
+    if st.button("🔄 Обнови Cross Reference", key="admin_refresh_cross_refs"):
+        try:
+            with st.spinner("Проверявам справочниците и попълвам празните номера..."):
+                count, unmatched, ambiguous, files = refresh_missing_cross_references()
+            st.success(f"Попълнени липсващи номера: {count}. Без еднозначно съвпадение: {unmatched}.")
+            st.caption("Прочетени файлове: " + ", ".join(files) + f" | Нееднозначни комбинации: {ambiguous}")
+        except Exception as exc:
+            st.error(f"Обновяването е прекратено: {exc}")
+    st.divider()
 
     st.subheader("💾 Backup на Разлики")
     backup_check_df = load_differences_database()
