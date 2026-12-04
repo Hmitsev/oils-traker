@@ -385,9 +385,9 @@ hr {{
 /* Larger horizontal scrollbar hit target in the editable grid. */
 [data-testid="stDataEditor"] [data-testid="stDataFrameResizable"] ::-webkit-scrollbar,
 [data-testid="stDataEditor"] ::-webkit-scrollbar,
-[data-testid="stDataFrame"] ::-webkit-scrollbar {{ height: 18px !important; width: 15px !important; }}
+[data-testid="stDataFrame"] ::-webkit-scrollbar {{ height: 24px !important; width: 15px !important; }}
 [data-testid="stDataEditor"] ::-webkit-scrollbar-thumb,
-[data-testid="stDataFrame"] ::-webkit-scrollbar-thumb {{ background: #a6a6a6 !important; border: 3px solid #303030 !important; border-radius: 10px !important; min-width: 55px; }}
+[data-testid="stDataFrame"] ::-webkit-scrollbar-thumb {{ background: #a6a6a6 !important; border: 2px solid #303030 !important; border-radius: 10px !important; min-width: 55px; }}
 [data-testid="stDataEditor"] ::-webkit-scrollbar-track,
 [data-testid="stDataFrame"] ::-webkit-scrollbar-track {{ background: #292929 !important; }}
 /* Glide Data Grid uses its own scroll container on some Streamlit versions. */
