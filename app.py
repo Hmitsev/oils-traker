@@ -3694,6 +3694,33 @@ elif st.session_state.page == "Към Доставчик":
 
     st.session_state.supplier_queue = edited_supplier.copy()
 
+    # Outlook test via mailto: no server-side sending or Drafts integration.
+    from urllib.parse import quote as url_quote
+    st.markdown("#### 📧 Подготви имейл към доставчик")
+    mail_col, _mail_space = st.columns([2, 3])
+    with mail_col:
+        mail_to = st.text_input("Имейл на получателя", key="supplier_mailto_to", placeholder="name@company.com").strip()
+        mail_subject = st.text_input("Тема", value="Differences Report - Supplier", key="supplier_mailto_subject")
+    if edited_supplier.empty:
+        st.caption("Първо добави редове към доставчик.")
+    elif not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", mail_to):
+        st.caption("Въведи валиден имейл адрес.")
+    else:
+        mail_body = ("Hello,\n\nPlease review the following differences:\n\n"
+                     + edited_supplier.fillna("").astype(str).to_csv(index=False, sep="\t")
+                     + "\nBest regards")
+        mailto = ("mailto:" + url_quote(mail_to, safe="@")
+                  + "?subject=" + url_quote(mail_subject, safe="")
+                  + "&body=" + url_quote(mail_body, safe=""))
+        if len(mailto) > 1900:
+            st.warning("Таблицата е твърде дълга за надеждно отваряне в пощата. Използвай текста за копиране или Export Excel.")
+        else:
+            st.markdown('<a href="' + html.escape(mailto, quote=True)
+                        + '" style="display:inline-block;padding:12px 20px;background:white;color:black;'
+                        + 'border:2px solid black;font-weight:bold;text-decoration:none">'
+                        + '📧 Отвори подготвен имейл в Outlook</a>', unsafe_allow_html=True)
+            st.caption("Отваря пощенското приложение по подразбиране. Не изпраща автоматично и не гарантира запис в Drafts.")
+
     if not edited_supplier.empty:
 
         supplier_text = edited_supplier.to_csv(
