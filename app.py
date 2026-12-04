@@ -2847,85 +2847,26 @@ def render_differences_fast_selection():
 
         view_df = view_df[mask]
 
-    # Named view: selected columns and current filters, persistent in PostgreSQL.
-    view_expander_space, view_expander_col = st.columns([5, 2])
-    with view_expander_col:
-        with st.expander("👁️ Запазени изгледи / view dif doc", expanded=False):
-            try:
-                saved_config = load_saved_view("view dif doc")
-                if saved_config is None:
-                    saved_config = {"columns": DIF_DOC_COLUMNS, "filters": DIF_DOC_FILTERS}
-                    save_named_view("view dif doc", saved_config)
-            except Exception as exc:
-                saved_config = None
-                st.warning(f"Изгледът не може да се зареди от базата: {exc}")
-            if st.session_state.get("dif_doc_reset_multiselect"):
-                st.session_state.pop("dif_doc_columns_editor", None)
-                st.session_state.pop("dif_doc_reset_multiselect", None)
-            view_columns = st.multiselect(
-                "Колони за view dif doc",
-                options=["✅ Избор"] + list(with_display_spacers(view_df).columns),
-                default=[c for c in (saved_config or {}).get("columns", DIF_DOC_COLUMNS) if c in ["✅ Избор"] + list(with_display_spacers(view_df).columns)],
-                key="dif_doc_columns_editor",
-            )
-            # Explicit pixel widths are supported by Streamlit; drag widths cannot
-            # be read back from st.data_editor. Store them in the saved view JSON.
-            st.markdown("**📐 Размери на колоните**")
-            width_options = list(dict.fromkeys(["✅ Избор", "id"] + DIFFERENCES_COLUMNS + list(DISPLAY_SPACERS.values())))
-            saved_widths = (saved_config or {}).get("widths", {})
-            width_choice = st.selectbox("Колона за оразмеряване", width_options, key="dif_doc_width_choice")
-            current_width = int(saved_widths.get(width_choice, 80))
-            width_value = st.number_input(
-                "Ширина (пиксели)", min_value=65, max_value=900,
-                value=max(65, min(900, current_width)), step=10,
-                key="dif_doc_width_pixels_" + width_choice,
-            )
-            if st.button("💾 Запази размерите", key="dif_doc_save_width"):
+    # Compact view toggle; all configuration lives in Administration.
+    view_space, view_button_col = st.columns([5, 2])
+    with view_button_col:
+        is_dif_doc = st.session_state.get("dif_doc_view_active", False)
+        if st.button("↩️ Стандартна таблица" if is_dif_doc else "👁️ view dif doc",
+                     key="toggle_dif_doc", use_container_width=True):
+            if is_dif_doc:
+                st.session_state["dif_doc_view_active"] = False
+            else:
                 try:
-                    cfg = load_saved_view("view dif doc") or {"columns": view_columns, "filters": DIF_DOC_FILTERS}
-                    widths = dict(cfg.get("widths", {}))
-                    widths[width_choice] = int(width_value)
-                    cfg["widths"] = widths
-                    save_named_view("view dif doc", cfg)
-                    st.success(f"Запазена ширина за {width_choice}: {width_value} px")
-                    st.rerun()
-                except Exception as exc:
-                    st.error(f"Неуспешен запис на размерите: {exc}")
-            if st.button("📏 Всички колони на 80 px", key="dif_doc_all_width_80"):
-                try:
-                    cfg = load_saved_view("view dif doc") or {"columns": view_columns, "filters": DIF_DOC_FILTERS}
-                    cfg["widths"] = {col: 80 for col in width_options}
-                    save_named_view("view dif doc", cfg)
-                    for key in list(st.session_state):
-                        if key.startswith("dif_doc_width_pixels_"):
-                            del st.session_state[key]
-                    st.success("Всички колони са запазени с ширина 80 px.")
-                    st.rerun()
-                except Exception as exc:
-                    st.error(f"Неуспешен запис: {exc}")
-            vc1, vc2, vc3 = st.columns(3)
-            with vc1:
-                if st.button("💾 Запази view dif doc", key="save_dif_doc"):
-                    cfg = {"columns": view_columns, "filters": {k: st.session_state.get(k, v) for k, v in DIF_DOC_FILTERS.items()}, "widths": (saved_config or {}).get("widths", {})}
-                    try:
+                    cfg = load_saved_view("view dif doc")
+                    if cfg is None:
+                        cfg = {"columns": DIF_DOC_COLUMNS, "filters": DIF_DOC_FILTERS}
                         save_named_view("view dif doc", cfg)
-                        st.session_state["dif_doc_reset_multiselect"] = True
-                        st.success("Изгледът е запазен в базата. Натисни „Отвори view dif doc“ за преглед и редакция.")
-                    except Exception as exc:
-                        st.error(f"Грешка при запис: {exc}")
-            with vc2:
-                if st.button("👁️ Отвори view dif doc", key="open_dif_doc"):
-                    if saved_config:
-                        st.session_state["dif_doc_apply_pending"] = saved_config.get("filters", {})
-                        st.session_state["dif_doc_view_active"] = True
-                        st.session_state["dif_doc_reset_multiselect"] = True
-                        st.rerun()
-                    else:
-                        st.warning("Първо запази изгледа.")
-            with vc3:
-                if st.button("↩️ Стандартна таблица", key="close_dif_doc"):
-                    st.session_state["dif_doc_view_active"] = False
-                    st.rerun()
+                    st.session_state["dif_doc_apply_pending"] = cfg.get("filters", {})
+                    st.session_state["dif_doc_view_active"] = True
+                except Exception as exc:
+                    st.error(f"Неуспешно зареждане на изгледа: {exc}")
+                    st.stop()
+            st.rerun()
     active_view_columns = None
     if st.session_state.get("dif_doc_view_active"):
         active_config = load_saved_view("view dif doc") or {"columns": DIF_DOC_COLUMNS}
@@ -3776,6 +3717,73 @@ elif st.session_state.page == "Админ":
         '<div class="section-title">⚙️ Администрация</div>',
         unsafe_allow_html=True
     )
+
+    # View configuration is restricted to the Administration page.
+    view_expander_space, view_expander_col = st.columns([1, 4])
+    with view_expander_col:
+        with st.expander("👁️ Запазени изгледи / view dif doc", expanded=False):
+            try:
+                saved_config = load_saved_view("view dif doc")
+                if saved_config is None:
+                    saved_config = {"columns": DIF_DOC_COLUMNS, "filters": DIF_DOC_FILTERS}
+                    save_named_view("view dif doc", saved_config)
+            except Exception as exc:
+                saved_config = None
+                st.warning(f"Изгледът не може да се зареди от базата: {exc}")
+            if st.session_state.get("dif_doc_reset_multiselect"):
+                st.session_state.pop("dif_doc_columns_editor", None)
+                st.session_state.pop("dif_doc_reset_multiselect", None)
+            view_columns = st.multiselect(
+                "Колони за view dif doc",
+                options=["✅ Избор"] + list(with_display_spacers(st.session_state.differences_df).columns),
+                default=[c for c in (saved_config or {}).get("columns", DIF_DOC_COLUMNS) if c in ["✅ Избор"] + list(with_display_spacers(st.session_state.differences_df).columns)],
+                key="dif_doc_columns_editor",
+            )
+            # Explicit pixel widths are supported by Streamlit; drag widths cannot
+            # be read back from st.data_editor. Store them in the saved view JSON.
+            st.markdown("**📐 Размери на колоните**")
+            width_options = list(dict.fromkeys(["✅ Избор", "id"] + DIFFERENCES_COLUMNS + list(DISPLAY_SPACERS.values())))
+            saved_widths = (saved_config or {}).get("widths", {})
+            width_choice = st.selectbox("Колона за оразмеряване", width_options, key="dif_doc_width_choice")
+            current_width = int(saved_widths.get(width_choice, 80))
+            width_value = st.number_input(
+                "Ширина (пиксели)", min_value=65, max_value=900,
+                value=max(65, min(900, current_width)), step=10,
+                key="dif_doc_width_pixels_" + width_choice,
+            )
+            if st.button("💾 Запази размерите", key="dif_doc_save_width"):
+                try:
+                    cfg = load_saved_view("view dif doc") or {"columns": view_columns, "filters": DIF_DOC_FILTERS}
+                    widths = dict(cfg.get("widths", {}))
+                    widths[width_choice] = int(width_value)
+                    cfg["widths"] = widths
+                    save_named_view("view dif doc", cfg)
+                    st.success(f"Запазена ширина за {width_choice}: {width_value} px")
+                    st.rerun()
+                except Exception as exc:
+                    st.error(f"Неуспешен запис на размерите: {exc}")
+            if st.button("📏 Всички колони на 80 px", key="dif_doc_all_width_80"):
+                try:
+                    cfg = load_saved_view("view dif doc") or {"columns": view_columns, "filters": DIF_DOC_FILTERS}
+                    cfg["widths"] = {col: 80 for col in width_options}
+                    save_named_view("view dif doc", cfg)
+                    for key in list(st.session_state):
+                        if key.startswith("dif_doc_width_pixels_"):
+                            del st.session_state[key]
+                    st.success("Всички колони са запазени с ширина 80 px.")
+                    st.rerun()
+                except Exception as exc:
+                    st.error(f"Неуспешен запис: {exc}")
+            vc1, vc2, vc3 = st.columns(3)
+            with vc1:
+                if st.button("💾 Запази view dif doc", key="save_dif_doc"):
+                    cfg = {"columns": view_columns, "filters": {k: st.session_state.get(k, v) for k, v in DIF_DOC_FILTERS.items()}, "widths": (saved_config or {}).get("widths", {})}
+                    try:
+                        save_named_view("view dif doc", cfg)
+                        st.session_state["dif_doc_reset_multiselect"] = True
+                        st.success("Изгледът е запазен в базата. Натисни „Отвори view dif doc“ за преглед и редакция.")
+                    except Exception as exc:
+                        st.error(f"Грешка при запис: {exc}")
 
     st.subheader("🔄 Обнови Cross Reference")
     st.caption("Попълва само празни Ref. Number SUPPLIER в PostgreSQL по Вътрешен номер + Vendor No. Съществуващите стойности, включително ръчните, не се променят. Нееднозначните съвпадения се пропускат.")
