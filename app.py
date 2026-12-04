@@ -382,38 +382,6 @@ hr {{
     margin-bottom: 16px;
 }}
 
-/* Larger horizontal scrollbar hit target in the editable grid. */
-[data-testid="stDataEditor"] [data-testid="stDataFrameResizable"] ::-webkit-scrollbar,
-[data-testid="stDataEditor"] ::-webkit-scrollbar,
-[data-testid="stDataFrame"] ::-webkit-scrollbar {{ height: 30px !important; width: 15px !important; }}
-[data-testid="stDataEditor"] ::-webkit-scrollbar-thumb,
-[data-testid="stDataFrame"] ::-webkit-scrollbar-thumb {{ background: #a6a6a6 !important; border: 1px solid #303030 !important; border-radius: 10px !important; min-width: 55px; }}
-[data-testid="stDataEditor"] ::-webkit-scrollbar-track,
-[data-testid="stDataFrame"] ::-webkit-scrollbar-track {{ background: #292929 !important; }}
-/* Target the actual Glide Data Grid scrolling element, not just its wrapper. */
-[data-testid="stDataEditor"] .dvn-scroller,
-[data-testid="stDataEditor"] [class*="dvn-scroller"],
-[data-testid="stDataEditor"] [class*="scrolling-container"] {{
-    scrollbar-width: auto !important;
-    scrollbar-color: #e5e7eb #343434 !important;
-}}
-[data-testid="stDataEditor"] .dvn-scroller::-webkit-scrollbar,
-[data-testid="stDataEditor"] [class*="dvn-scroller"]::-webkit-scrollbar,
-[data-testid="stDataEditor"] [class*="scrolling-container"]::-webkit-scrollbar {{
-    height: 32px !important;
-}}
-[data-testid="stDataEditor"] .dvn-scroller::-webkit-scrollbar-thumb,
-[data-testid="stDataEditor"] [class*="dvn-scroller"]::-webkit-scrollbar-thumb,
-[data-testid="stDataEditor"] [class*="scrolling-container"]::-webkit-scrollbar-thumb {{
-    background: #e5e7eb !important;
-    border: 2px solid #343434 !important;
-    border-radius: 10px !important;
-}}
-[data-testid="stDataEditor"] .dvn-scroller::-webkit-scrollbar-track,
-[data-testid="stDataEditor"] [class*="dvn-scroller"]::-webkit-scrollbar-track,
-[data-testid="stDataEditor"] [class*="scrolling-container"]::-webkit-scrollbar-track {{
-    background: #343434 !important;
-}}
 </style>
 """,
     unsafe_allow_html=True
@@ -2886,6 +2854,9 @@ def render_differences_fast_selection():
         except Exception as exc:
             saved_config = None
             st.warning(f"Изгледът не може да се зареди от базата: {exc}")
+        if st.session_state.get("dif_doc_reset_multiselect"):
+            st.session_state.pop("dif_doc_columns_editor", None)
+            st.session_state.pop("dif_doc_reset_multiselect", None)
         view_columns = st.multiselect(
             "Колони за view dif doc",
             options=["✅ Избор"] + list(with_display_spacers(view_df).columns),
@@ -2898,7 +2869,8 @@ def render_differences_fast_selection():
                 cfg = {"columns": view_columns, "filters": {k: st.session_state.get(k, v) for k, v in DIF_DOC_FILTERS.items()}}
                 try:
                     save_named_view("view dif doc", cfg)
-                    st.success("Изгледът е запазен в базата.")
+                    st.session_state["dif_doc_reset_multiselect"] = True
+                    st.success("Изгледът е запазен в базата. Натисни „Отвори view dif doc“ за преглед и редакция.")
                 except Exception as exc:
                     st.error(f"Грешка при запис: {exc}")
         with vc2:
@@ -2906,6 +2878,7 @@ def render_differences_fast_selection():
                 if saved_config:
                     st.session_state["dif_doc_apply_pending"] = saved_config.get("filters", {})
                     st.session_state["dif_doc_view_active"] = True
+                    st.session_state["dif_doc_reset_multiselect"] = True
                     st.rerun()
                 else:
                     st.warning("Първо запази изгледа.")
@@ -2913,13 +2886,11 @@ def render_differences_fast_selection():
             if st.button("↩️ Стандартна таблица", key="close_dif_doc"):
                 st.session_state["dif_doc_view_active"] = False
                 st.rerun()
+    active_view_columns = None
     if st.session_state.get("dif_doc_view_active"):
-        active_config = saved_config or {"columns": DIF_DOC_COLUMNS}
-        shown = with_display_spacers(format_editor_dataframe(view_df.copy()))
-        visible_cols = [c for c in active_config.get("columns", DIF_DOC_COLUMNS) if c in shown.columns]
-        st.info("👁️ view dif doc: запазен изглед само за преглед. За редакция и масова смяна на статус използвай „Стандартна таблица“.")
-        st.dataframe(shown[visible_cols], use_container_width=True, hide_index=True, height=530)
-        return
+        active_config = load_saved_view("view dif doc") or {"columns": DIF_DOC_COLUMNS}
+        active_view_columns = list(active_config.get("columns", DIF_DOC_COLUMNS))
+        st.info("👁️ view dif doc: колоните са ограничени до запазения изглед. Отметките и масовата смяна на статус работят и тук.")
 
     # ==================================================
     # MAIN DATA EDITOR WITH ROW SELECT
@@ -2955,36 +2926,17 @@ def render_differences_fast_selection():
     if "differences_bulk_selected_ids" in st.session_state:
         display_df_for_editor["✅ Избор"] = display_df_for_editor["id"].map(clean_text).isin(st.session_state["differences_bulk_selected_ids"])
 
-    # Horizontal navigation without dragging the browser scrollbar.
-    # column_order only changes visible columns; the full dataframe is still
-    # passed to the editor, preserving hidden values and database row IDs.
-    nav_cols = [c for c in display_df_for_editor.columns if c != "✅ Избор"]
-    nav_step = 4
-    nav_size = 9
-    nav_max = max(0, len(nav_cols) - nav_size)
-    nav_pos = min(max(0, st.session_state.get("dif_nav_position", 0)), nav_max)
-    st.session_state["dif_nav_position"] = nav_pos
-    nav_left, nav_label, nav_right, nav_all = st.columns([1, 3, 1, 1.4])
-    with nav_left:
-        if st.button("◀️ Наляво", key="dif_nav_left", disabled=nav_pos == 0):
-            nav_pos = max(0, nav_pos - nav_step)
-            st.session_state["dif_nav_position"] = nav_pos
-    with nav_right:
-        if st.button("Надясно ▶️", key="dif_nav_right", disabled=nav_pos >= nav_max):
-            nav_pos = min(nav_max, nav_pos + nav_step)
-            st.session_state["dif_nav_position"] = nav_pos
-    with nav_all:
-        show_all_columns = st.toggle("Всички колони", value=False, key="dif_nav_all_columns")
-    with nav_label:
-        st.caption("↔️ Колони: всички" if show_all_columns else f"↔️ Колони {nav_pos + 1}–{min(len(nav_cols), nav_pos + nav_size)} от {len(nav_cols)}")
-    nav_visible_cols = list(display_df_for_editor.columns) if show_all_columns else (
-        (["✅ Избор"] if "✅ Избор" in display_df_for_editor.columns else [])
-        + nav_cols[nav_pos:nav_pos + nav_size]
-    )
+    editor_column_order = None
+    if active_view_columns is not None:
+        # Include the checkbox explicitly; keep every original data column in
+        # the underlying dataframe for safe ID-based edits and exports.
+        editor_column_order = [c for c in active_view_columns if c in display_df_for_editor.columns]
+        if "✅ Избор" not in editor_column_order:
+            editor_column_order.insert(0, "✅ Избор")
 
     edited_df = st.data_editor(
         display_df_for_editor,
-        column_order=nav_visible_cols,
+        column_order=editor_column_order,
         use_container_width=True,
         hide_index=True,
         num_rows="dynamic",
