@@ -382,6 +382,16 @@ hr {{
     margin-bottom: 16px;
 }}
 
+/* Larger horizontal scrollbar hit target in the editable grid. */
+[data-testid="stDataEditor"] [data-testid="stDataFrameResizable"] ::-webkit-scrollbar,
+[data-testid="stDataEditor"] ::-webkit-scrollbar,
+[data-testid="stDataFrame"] ::-webkit-scrollbar { height: 18px !important; width: 15px !important; }
+[data-testid="stDataEditor"] ::-webkit-scrollbar-thumb,
+[data-testid="stDataFrame"] ::-webkit-scrollbar-thumb { background: #a6a6a6 !important; border: 3px solid #303030 !important; border-radius: 10px !important; min-width: 55px; }
+[data-testid="stDataEditor"] ::-webkit-scrollbar-track,
+[data-testid="stDataFrame"] ::-webkit-scrollbar-track { background: #292929 !important; }
+/* Glide Data Grid uses its own scroll container on some Streamlit versions. */
+[data-testid="stDataEditor"] .dvn-scroller { scrollbar-width: auto !important; scrollbar-color: #a6a6a6 #292929 !important; }
 </style>
 """,
     unsafe_allow_html=True
@@ -1405,6 +1415,35 @@ def save_differences_database(df):
     }
 
 
+def save_editor_changes_by_id(original, edited):
+    """Save only actual changed cells; filtered rows cannot overwrite hidden rows."""
+    old = original.copy().set_index("id", drop=False)
+    new = edited.copy()
+    updated = 0
+    inserted = 0
+    with get_engine().begin() as conn:
+        for _, row in new.iterrows():
+            row_id = clean_text(row.get("id", ""))
+            if row_id and row_id in old.index:
+                before = old.loc[row_id]
+                changed = {col: clean_text(row.get(col, "")) for col in DIFFERENCES_COLUMNS
+                           if clean_text(row.get(col, "")) != clean_text(before.get(col, ""))}
+                if changed:
+                    setters = ", ".join(f"{quote_postgres_identifier(col)} = :v{i}" for i, col in enumerate(changed))
+                    params = {f"v{i}": value for i, value in enumerate(changed.values())}
+                    params["row_id"] = int(row_id)
+                    updated += conn.execute(text(f"UPDATE differences SET {setters} WHERE id = :row_id"), params).rowcount
+            elif not row_id:
+                values = {col: clean_text(row.get(col, "")) for col in DIFFERENCES_COLUMNS}
+                if not any(values.get(col) for col in ("Вътрешен номер", "Активен номер", "Vendor No", "Номер прием", "Invoice No")):
+                    continue
+                names = ", ".join(quote_postgres_identifier(col) for col in values)
+                binds = ", ".join(f":v{i}" for i in range(len(values)))
+                params = {f"v{i}": value for i, value in enumerate(values.values())}
+                inserted += conn.execute(text(f"INSERT INTO differences ({names}) VALUES ({binds})"), params).rowcount
+    load_differences_database.clear()
+    return updated, inserted
+
 def load_differences_database_csv():
 
     # Оставена е само за съвместимост
@@ -1454,7 +1493,7 @@ def load_differences_database():
 
         if "Vendor No" in postgres_df.columns:
             postgres_df = postgres_df.sort_values(
-                by=["Vendor No", "Номер прием", "Вътрешен номер"],
+                by=["Доставчик", "Vendor No", "Номер прием"],
                 kind="stable",
                 na_position="last"
             )
@@ -2354,7 +2393,7 @@ def read_new_claims_upload(uploaded_file):
 
     if "Vendor No" in result.columns:
         result = result.sort_values(
-            by=["Vendor No", "Номер прием", "Вътрешен номер"],
+            by=["Доставчик", "Vendor No", "Номер прием"],
             kind="stable",
             na_position="last"
         )
@@ -2830,7 +2869,7 @@ def render_differences_fast_selection():
                 required=False,
             )
         },
-        key="differences_editor"
+        key="differences_editor_" + hashlib.md5("|".join(original_visible_ids).encode("utf-8")).hexdigest()[:12]
     )
 
     edited_df = edited_df.loc[:, ~edited_df.columns.duplicated()].copy()
@@ -2998,105 +3037,31 @@ def render_differences_fast_selection():
             st.rerun()
 
     # ==================================================
-    # AUTO SAVE LOGIC - EXCEL STYLE
-    # ==================================================
-
-    if filters_active:
-        st.warning(
-            "Работиш във филтриран изглед. Автоматично се записват само видимите редактирани редове по ID."
-        )
-    else:
-        st.info(
-            "AUTO SAVE е активен. Всяка промяна в основната таблица се записва автоматично."
-        )
-
+    # AUTO SAVE: update only changed rows/cells by immutable database ID.
+    # A filtered editor never replaces the complete database.
     base_editor_df = display_df.copy()
-    base_editor_df = base_editor_df.loc[:, ~base_editor_df.columns.duplicated()].copy()
-
-    if "id" not in base_editor_df.columns:
-        base_editor_df.insert(
-            0,
-            "id",
-            ""
-        )
-
     autosave_df = edited_data_df.copy()
-    autosave_df = autosave_df.loc[:, ~autosave_df.columns.duplicated()].copy()
-
-    for col in DIFFERENCES_COLUMNS:
-        if col not in autosave_df.columns:
-            autosave_df[col] = ""
-
-    if "id" not in autosave_df.columns:
-        autosave_df.insert(
-            0,
-            "id",
-            ""
-        )
-
-    base_hash = dataframe_hash(base_editor_df)
-    edited_hash = dataframe_hash(autosave_df)
-
-    if edited_hash != base_hash:
-        current_db_df = load_differences_database()
-        current_db_rows = len(current_db_df)
-
-        if current_db_rows > 0 and len(autosave_df) == 0:
-            st.error(
-                "Блокиран AUTO SAVE! Видимата таблица е празна, а базата има данни. Нищо не е изтрито."
-            )
-            st.stop()
-
-        current_visible_ids = (
-            autosave_df["id"]
-            .astype(str)
-            .map(clean_text)
-            .tolist()
-        )
-
-        original_id_set = set(
-            [
-                x for x in original_visible_ids
-                if x not in ["", "None", "nan"]
-            ]
-        )
-
-        current_id_set = set(
-            [
-                x for x in current_visible_ids
-                if x not in ["", "None", "nan"]
-            ]
-        )
-
-        deleted_ids = sorted(
-            original_id_set - current_id_set
-        )
-
-        st.session_state.undo_stack.append(
-            st.session_state.differences_df.copy()
-        )
-
+    base_ids = set(base_editor_df["id"].astype(str).map(clean_text))
+    edited_ids = set(autosave_df["id"].astype(str).map(clean_text))
+    deleted_ids = sorted(x for x in base_ids - edited_ids if x and x not in ("None", "nan"))
+    # Hash ignores selection checkboxes and formatting-only differences.
+    if dataframe_hash(base_editor_df.reset_index(drop=True)) != dataframe_hash(autosave_df.reset_index(drop=True)):
+        st.session_state.undo_stack.append(st.session_state.differences_df.copy())
         st.session_state.redo_stack = []
-
-        deleted_count = delete_differences_by_ids(
-            deleted_ids
-        )
-
-        save_differences_database(autosave_df)
-
-        st.session_state.differences_df = load_differences_database()
-
-        if deleted_count > 0:
-            st.success(
-                f"AUTO SAVE: изтрити редове: {deleted_count}"
-            )
-        else:
-            st.success(
-                f"AUTO SAVE: записани редове: {len(autosave_df)}"
-            )
-
-        st.rerun()
-
+        try:
+            updated_count, inserted_count = save_editor_changes_by_id(base_editor_df, autosave_df)
+            deleted_count = delete_differences_by_ids(deleted_ids) if deleted_ids else 0
+            # Refresh session data after a successful commit, not before.
+            st.session_state.differences_df = load_differences_database()
+            st.toast(f"💾 Записано: {updated_count} променени, {inserted_count} нови, {deleted_count} изтрити реда")
+            st.rerun(scope="fragment")
+        except Exception as exc:
+            st.error(f"Неуспешен автоматичен запис: {exc}")
+            st.stop()
+    if filters_active:
+        st.caption("Редакциите се записват по ID и при активни филтри. При смяна на статус редът може да изчезне от текущия филтър, но остава в базата.")
+    else:
+        st.caption("💾 AUTO SAVE: записват се само действително променените клетки.")
     # ==================================================
     # EXPORT / RELOAD
     # ==================================================
