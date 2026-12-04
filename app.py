@@ -3694,46 +3694,118 @@ elif st.session_state.page == "Към Доставчик":
 
     st.session_state.supplier_queue = edited_supplier.copy()
 
-    # Outlook test via mailto: no server-side sending or Drafts integration.
+    # Supplier email: keep the existing mailto workflow, but copy a real
+    # formatted HTML table separately. No Graph credentials or mail sending.
     from urllib.parse import quote as url_quote
+    import streamlit.components.v1 as components
+
+    def build_supplier_email_html(rows):
+        columns = list(supplier_columns)
+        rows = rows.reindex(columns=columns, fill_value="").fillna("")
+        head_style = ("background-color:#6b554b;color:#ffffff;border:1px solid #c9c9c9;"
+                      "padding:7px 6px;font-family:Arial,sans-serif;font-size:12px;"
+                      "font-weight:bold;text-align:center;")
+        cell_style = ("border:1px solid #a9a9a9;padding:6px 5px;"
+                      "font-family:Arial,sans-serif;font-size:12px;"
+                      "color:#222222;background-color:#ffffff;")
+        header = "".join(f'<th style="{head_style}">{html.escape(str(col))}</th>' for col in columns)
+        body_rows = []
+        for _, row in rows.iterrows():
+            cells = "".join(
+                f'<td style="{cell_style}">{html.escape(clean_text(row[col])) or "&nbsp;"}</td>'
+                for col in columns
+            )
+            body_rows.append("<tr>" + cells + "</tr>")
+        table = (
+            '<table cellpadding="0" cellspacing="0" style="border-collapse:collapse;'
+            'width:100%;font-family:Arial,sans-serif;table-layout:auto;">'
+            '<thead><tr><th colspan="' + str(len(columns)) + '" style="background-color:#6b554b;'
+            'color:#ffffff;border:1px solid #c9c9c9;padding:12px;font-size:15px;'
+            'text-align:center;">INTER CARS BULGARIA CLAIM FORM - DELIVERY DISCREPANCIES'
+            '</th></tr><tr>' + header + '</tr></thead><tbody>'
+            + "".join(body_rows) + '</tbody></table>'
+        )
+        return (
+            '<div style="font-family:Arial,sans-serif;font-size:14px;line-height:1.6;'
+            'color:#222222;background:#ffffff;">'
+            '<p>Hello,</p><br>'
+            '<p><strong>Please find below the identified logistics discrepancies related to '
+            'the invoices indicated in the table. We would appreciate your review.</strong></p>'
+            '<br>' + table + '<br><br>'
+            '<p>In case of short shipment, please proceed with issuing a credit note.<br>'
+            'In case of over shipment we request a debit note, unless otherwise specified.</p>'
+            '<br><p>Поздрави / Best regards<br>'
+            '<strong style="color:#b53b3b;">Hristo Mitsev</strong><br>'
+            '<strong>Senior Specialist Logistics</strong><br>'
+            'Старши специалист логистика<br>'
+            'Mob. +359 894 258 522</p></div>'
+        )
+
     st.markdown("#### 📧 Подготви имейл към доставчик")
     mail_col, _mail_space = st.columns([2, 3])
     with mail_col:
         mail_to = st.text_input("Имейл на получателя", key="supplier_mailto_to", placeholder="name@company.com").strip()
         mail_subject = st.text_input("Тема", value="Differences Report - Supplier", key="supplier_mailto_subject")
+
     if edited_supplier.empty:
         st.caption("Първо добави редове към доставчик.")
-    elif not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", mail_to):
-        st.caption("Въведи валиден имейл адрес.")
     else:
-        mail_body = ("Hello,\n\nPlease review the following differences:\n\n"
-                     + edited_supplier.fillna("").astype(str).to_csv(index=False, sep="\t")
-                     + "\nBest regards")
-        mailto = ("mailto:" + url_quote(mail_to, safe="@")
-                  + "?subject=" + url_quote(mail_subject, safe="")
-                  + "&body=" + url_quote(mail_body, safe=""))
-        if len(mailto) > 1900:
-            st.warning("Таблицата е твърде дълга за надеждно отваряне в пощата. Използвай текста за копиране или Export Excel.")
-        else:
+        supplier_email_html = build_supplier_email_html(edited_supplier)
+        st.markdown("**Преглед на оформеното писмо**")
+        # Use the same HTML for preview, clipboard and downloadable fallback.
+        preview_document = (
+            '<!doctype html><html><head><meta charset="utf-8"></head>'
+            '<body style="background:white;padding:12px;">'
+            + supplier_email_html + '</body></html>'
+        )
+        components.html(preview_document, height=min(800, 410 + 36 * len(edited_supplier)), scrolling=True)
+
+        # A sandboxed iframe can be denied clipboard access by browser policy.
+        # Provide a downloadable HTML fallback so formatted content is never lost.
+        clipboard_payload = __import__("json").dumps(supplier_email_html, ensure_ascii=False)
+        copy_ui = '''<div style="font-family:Arial,sans-serif;">
+          <button id="copy-mail" type="button" style="padding:12px 18px;cursor:pointer;"
+          >📋 Копирай оформеното писмо и таблицата</button>
+          <span id="copy-result" role="status" style="margin-left:12px;"></span>
+          </div><script>
+          const richHtml = PAYLOAD;
+          document.getElementById('copy-mail').addEventListener('click', async () => {
+            const status = document.getElementById('copy-result');
+            try {
+              if (!navigator.clipboard || !window.ClipboardItem) throw new Error('Clipboard API unavailable');
+              const item = new ClipboardItem({
+                'text/html': new Blob([richHtml], {type:'text/html'}),
+                'text/plain': new Blob([new DOMParser().parseFromString(richHtml,'text/html').body.textContent], {type:'text/plain'})
+              });
+              await navigator.clipboard.write([item]);
+              status.textContent = '✅ Копирано! Постави в Outlook с Ctrl+V.';
+            } catch (e) {
+              status.textContent = '⚠️ Браузърът блокира копирането. Използвай HTML файла отдолу.';
+            }
+          });
+          </script>'''.replace('PAYLOAD', clipboard_payload)
+        components.html(copy_ui, height=85)
+        st.download_button(
+            "⬇️ Свали оформеното писмо (HTML) - резервен вариант",
+            data=preview_document.encode("utf-8"),
+            file_name="Supplier_Claim_Email.html", mime="text/html",
+            key="supplier_email_html_download",
+        )
+        st.caption("Ако копирането е блокирано, отвори сваления HTML файл, "
+                   "маркирай съдържанието с Ctrl+A, копирай с Ctrl+C и постави в Outlook.")
+
+        if re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", mail_to):
+            # No plain-text table here: user pastes the formatted version.
+            mailto = ("mailto:" + url_quote(mail_to, safe="@")
+                      + "?subject=" + url_quote(mail_subject, safe=""))
             st.markdown('<a href="' + html.escape(mailto, quote=True)
                         + '" style="display:inline-block;padding:12px 20px;background:white;color:black;'
                         + 'border:2px solid black;font-weight:bold;text-decoration:none">'
-                        + '📧 Отвори подготвен имейл в Outlook</a>', unsafe_allow_html=True)
-            st.caption("Отваря пощенското приложение по подразбиране. Не изпраща автоматично и не гарантира запис в Drafts.")
-
-    if not edited_supplier.empty:
-
-        supplier_text = edited_supplier.to_csv(
-            index=False,
-            sep="\t"
-        )
-
-        st.text_area(
-            "Готов текст за копиране",
-            value=supplier_text,
-            height=300
-        )
-
+                        + '📧 Отвори имейл в Outlook (след това Ctrl+V)</a>',
+                        unsafe_allow_html=True)
+        else:
+            st.caption("Въведи валиден имейл адрес, за да отвориш Outlook.")
+        st.caption("Нищо не се изпраща автоматично. Outlook Drafts не се създава през mailto.")
 # ======================================================
 # PAGE: ADMIN
 # ======================================================
