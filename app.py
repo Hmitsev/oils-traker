@@ -2969,7 +2969,7 @@ def render_differences_fast_selection():
         for col, px in view_widths.items()
         if col in display_df_for_editor.columns and col not in (
             ["✅ Избор", "id", "СТАТУС - Попълва се от централата!"]
-            + EDITOR_DATE_COLUMNS + EDITOR_MONEY_COLUMNS + EDITOR_QTY_COLUMNS
+            + list(EDITOR_DATE_COLUMNS) + list(EDITOR_MONEY_COLUMNS) + list(EDITOR_QTY_COLUMNS)
         )
     }
 
