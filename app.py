@@ -2866,10 +2866,10 @@ def render_differences_fast_selection():
         # Explicit pixel widths are supported by Streamlit; drag widths cannot
         # be read back from st.data_editor. Store them in the saved view JSON.
         st.markdown("**📐 Размери на колоните**")
-        width_options = list(dict.fromkeys(view_columns + ["✅ Избор"]))
+        width_options = list(dict.fromkeys(["✅ Избор", "id"] + DIFFERENCES_COLUMNS + list(DISPLAY_SPACERS.values())))
         saved_widths = (saved_config or {}).get("widths", {})
         width_choice = st.selectbox("Колона за оразмеряване", width_options, key="dif_doc_width_choice")
-        current_width = int(saved_widths.get(width_choice, 180))
+        current_width = int(saved_widths.get(width_choice, 80))
         width_value = st.number_input(
             "Ширина (пиксели)", min_value=65, max_value=900,
             value=max(65, min(900, current_width)), step=10,
@@ -2886,6 +2886,18 @@ def render_differences_fast_selection():
                 st.rerun()
             except Exception as exc:
                 st.error(f"Неуспешен запис на размерите: {exc}")
+        if st.button("📏 Всички колони на 80 px", key="dif_doc_all_width_80"):
+            try:
+                cfg = load_saved_view("view dif doc") or {"columns": view_columns, "filters": DIF_DOC_FILTERS}
+                cfg["widths"] = {col: 80 for col in width_options}
+                save_named_view("view dif doc", cfg)
+                for key in list(st.session_state):
+                    if key.startswith("dif_doc_width_pixels_"):
+                        del st.session_state[key]
+                st.success("Всички колони са запазени с ширина 80 px.")
+                st.rerun()
+            except Exception as exc:
+                st.error(f"Неуспешен запис: {exc}")
         vc1, vc2, vc3 = st.columns(3)
         with vc1:
             if st.button("💾 Запази view dif doc", key="save_dif_doc"):
@@ -2958,11 +2970,12 @@ def render_differences_fast_selection():
             editor_column_order.insert(0, "✅ Избор")
 
     # Load per-column widths without altering existing editing types.
-    view_widths = {}
+    view_widths = {col: 80 for col in display_df_for_editor.columns}
     try:
-        view_widths = (load_saved_view("view dif doc") or {}).get("widths", {})
+        saved = (load_saved_view("view dif doc") or {}).get("widths", {})
+        view_widths.update({col: max(65, min(900, int(px))) for col, px in saved.items() if col in view_widths})
     except Exception:
-        view_widths = {}
+        pass
     width_column_config = {
         col: st.column_config.Column(width=max(65, min(900, int(px))))
         for col, px in view_widths.items()
@@ -2987,7 +3000,8 @@ def render_differences_fast_selection():
             ),
             "id": st.column_config.TextColumn(
                 "id",
-                disabled=True
+                disabled=True,
+                width=view_widths.get("id", 80),
             ),
             **{col: st.column_config.TextColumn(col, help="Дата: ДД.ММ.ГГГГ", width=view_widths.get(col)) for col in EDITOR_DATE_COLUMNS},
             **{col: st.column_config.TextColumn(col, help="Цена с два десетични знака", width=view_widths.get(col)) for col in EDITOR_MONEY_COLUMNS},
