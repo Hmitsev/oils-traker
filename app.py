@@ -2959,11 +2959,10 @@ def render_differences_fast_selection():
 
     # Load per-column widths without altering existing editing types.
     view_widths = {}
-    if active_view_columns is not None:
-        try:
-            view_widths = (load_saved_view("view dif doc") or {}).get("widths", {})
-        except Exception:
-            view_widths = {}
+    try:
+        view_widths = (load_saved_view("view dif doc") or {}).get("widths", {})
+    except Exception:
+        view_widths = {}
     width_column_config = {
         col: st.column_config.Column(width=max(65, min(900, int(px))))
         for col, px in view_widths.items()
@@ -3001,7 +3000,7 @@ def render_differences_fast_selection():
             ),
             **width_column_config,
         },
-        key="differences_editor_" + hashlib.md5("|".join(original_visible_ids).encode("utf-8")).hexdigest()[:12]
+        key="differences_editor_" + hashlib.md5(("|".join(original_visible_ids) + "|" + str(sorted(view_widths.items()))).encode("utf-8")).hexdigest()[:12]
     )
 
     edited_df = edited_df.loc[:, ~edited_df.columns.duplicated()].copy()
