@@ -2988,6 +2988,7 @@ def render_differences_fast_selection():
     edited_df = st.data_editor(
         display_df_for_editor,
         column_order=editor_column_order,
+        height=605,  # Approx. 15 visible data rows plus header and horizontal scrollbar.
         use_container_width=True,
         hide_index=True,
         num_rows="dynamic",
