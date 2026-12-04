@@ -385,13 +385,13 @@ hr {{
 /* Larger horizontal scrollbar hit target in the editable grid. */
 [data-testid="stDataEditor"] [data-testid="stDataFrameResizable"] ::-webkit-scrollbar,
 [data-testid="stDataEditor"] ::-webkit-scrollbar,
-[data-testid="stDataFrame"] ::-webkit-scrollbar { height: 18px !important; width: 15px !important; }
+[data-testid="stDataFrame"] ::-webkit-scrollbar {{ height: 18px !important; width: 15px !important; }}
 [data-testid="stDataEditor"] ::-webkit-scrollbar-thumb,
-[data-testid="stDataFrame"] ::-webkit-scrollbar-thumb { background: #a6a6a6 !important; border: 3px solid #303030 !important; border-radius: 10px !important; min-width: 55px; }
+[data-testid="stDataFrame"] ::-webkit-scrollbar-thumb {{ background: #a6a6a6 !important; border: 3px solid #303030 !important; border-radius: 10px !important; min-width: 55px; }}
 [data-testid="stDataEditor"] ::-webkit-scrollbar-track,
-[data-testid="stDataFrame"] ::-webkit-scrollbar-track { background: #292929 !important; }
+[data-testid="stDataFrame"] ::-webkit-scrollbar-track {{ background: #292929 !important; }}
 /* Glide Data Grid uses its own scroll container on some Streamlit versions. */
-[data-testid="stDataEditor"] .dvn-scroller { scrollbar-width: auto !important; scrollbar-color: #a6a6a6 #292929 !important; }
+[data-testid="stDataEditor"] .dvn-scroller {{ scrollbar-width: auto !important; scrollbar-color: #a6a6a6 #292929 !important; }}
 </style>
 """,
     unsafe_allow_html=True
@@ -1417,7 +1417,9 @@ def save_differences_database(df):
 
 def save_editor_changes_by_id(original, edited):
     """Save only actual changed cells; filtered rows cannot overwrite hidden rows."""
-    old = original.copy().set_index("id", drop=False)
+    old = original.copy()
+    old["id"] = old["id"].map(clean_text)
+    old = old.set_index("id", drop=False)
     new = edited.copy()
     updated = 0
     inserted = 0
@@ -3054,7 +3056,7 @@ def render_differences_fast_selection():
             # Refresh session data after a successful commit, not before.
             st.session_state.differences_df = load_differences_database()
             st.toast(f"💾 Записано: {updated_count} променени, {inserted_count} нови, {deleted_count} изтрити реда")
-            st.rerun(scope="fragment")
+            st.rerun()
         except Exception as exc:
             st.error(f"Неуспешен автоматичен запис: {exc}")
             st.stop()
