@@ -2637,11 +2637,13 @@ def render_differences_fast_selection():
     # ==================================================
     # SEARCH
     # ==================================================
-    search = st.text_input(
-        "Търсене в основния списък",
-        placeholder="Доставчик, вътрешен номер, активен номер, номер прием...",
-        key="main_search"
-    )
+    search_area, search_spacer = st.columns([2, 3])
+    with search_area:
+        search = st.text_input(
+            "Търсене в основния списък",
+            placeholder="Доставчик, вътрешен номер, активен номер, номер прием...",
+            key="main_search"
+        )
 
     view_df = differences_df.copy()
 
@@ -2661,7 +2663,8 @@ def render_differences_fast_selection():
     # FILTERS / SAVE BUTTONS
     # ==================================================
 
-    f1, f2, f3, f4, f5 = st.columns([3, 3, 3, 1, 1])
+    # Compact left-aligned controls; spare space stays empty on wide screens.
+    f1, f2, f3, f4, f5, filter_spacer = st.columns([1.25, 1.25, 1.25, 0.42, 0.65, 4.1])
 
     diff_status_values = (
         differences_df["Diff Status"]
@@ -2765,7 +2768,7 @@ def render_differences_fast_selection():
     for key, options in (("filter_supplier_name", supplier_options), ("filter_submission_date", date_options)):
         if st.session_state.get(key, "Всички") not in ["Всички"] + options:
             st.session_state[key] = "Всички"
-    sf1, sf2 = st.columns(2)
+    sf1, sf2, extra_filter_spacer = st.columns([1.25, 1.25, 6.65])
     with sf1:
         supplier_filter = st.selectbox("🏢 Доставчик", ["Всички"] + supplier_options, key="filter_supplier_name")
     with sf2:
