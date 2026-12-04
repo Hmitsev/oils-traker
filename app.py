@@ -385,9 +385,9 @@ hr {{
 /* Larger horizontal scrollbar hit target in the editable grid. */
 [data-testid="stDataEditor"] [data-testid="stDataFrameResizable"] ::-webkit-scrollbar,
 [data-testid="stDataEditor"] ::-webkit-scrollbar,
-[data-testid="stDataFrame"] ::-webkit-scrollbar {{ height: 24px !important; width: 15px !important; }}
+[data-testid="stDataFrame"] ::-webkit-scrollbar {{ height: 30px !important; width: 15px !important; }}
 [data-testid="stDataEditor"] ::-webkit-scrollbar-thumb,
-[data-testid="stDataFrame"] ::-webkit-scrollbar-thumb {{ background: #a6a6a6 !important; border: 2px solid #303030 !important; border-radius: 10px !important; min-width: 55px; }}
+[data-testid="stDataFrame"] ::-webkit-scrollbar-thumb {{ background: #a6a6a6 !important; border: 1px solid #303030 !important; border-radius: 10px !important; min-width: 55px; }}
 [data-testid="stDataEditor"] ::-webkit-scrollbar-track,
 [data-testid="stDataFrame"] ::-webkit-scrollbar-track {{ background: #292929 !important; }}
 /* Glide Data Grid uses its own scroll container on some Streamlit versions. */
@@ -2602,9 +2602,47 @@ differences_df = st.session_state.differences_df
 # PAGE: DIFFERENCES
 # ======================================================
 
+# Saved views are stored in PostgreSQL, not in the temporary Streamlit session.
+DIF_DOC_COLUMNS = [
+    "✅ Избор", "Доставчик", "Vendor No", "Вътрешен номер", "Активен номер",
+    "Ref. Number SUPPLIER", "Difference", "Diff Status", "Стойност тотал от Нави",
+    "Дата на подаване", "СТАТУС - Попълва се от централата!",
+    "№ документа за разлики", "Дата на обработка на документ",
+    "Намерени БРОЙКИ (след подаването им)",
+    "Подадена информация към дост. за намерени бройки след подаването им (ДАТА)",
+    "Receipt Date", "Brand", "PM Responsible", "Допълнителен коментар",
+]
+DIF_DOC_FILTERS = {
+    "main_search": "", "filter_diff_status": "Всички", "filter_vendor_no": "Всички",
+    "filter_supplier_name": "Всички", "filter_submission_date": "Всички",
+    "filter_central_status": "Нова",
+}
+
+def ensure_saved_views_table():
+    with get_engine().begin() as conn:
+        conn.execute(text("CREATE TABLE IF NOT EXISTS differences_saved_views (name TEXT PRIMARY KEY, config TEXT NOT NULL)"))
+
+def load_saved_view(name):
+    import json
+    ensure_saved_views_table()
+    with get_engine().connect() as conn:
+        data = conn.execute(text("SELECT config FROM differences_saved_views WHERE name = :name"), {"name": name}).scalar()
+    return json.loads(data) if data else None
+
+def save_named_view(name, config):
+    import json
+    ensure_saved_views_table()
+    with get_engine().begin() as conn:
+        conn.execute(text("INSERT INTO differences_saved_views (name, config) VALUES (:name, :config) ON CONFLICT (name) DO UPDATE SET config = EXCLUDED.config"), {"name": name, "config": json.dumps(config, ensure_ascii=False)})
+
 @st.fragment
 def render_differences_fast_selection():
     differences_df = st.session_state.differences_df.copy()
+    # Apply saved filter values before Streamlit creates the selectbox widgets.
+    pending = st.session_state.pop("dif_doc_apply_pending", None)
+    if pending:
+        for key, value in pending.items():
+            st.session_state[key] = value
 
     # ==================================================
     # SEARCH
@@ -2815,6 +2853,51 @@ def render_differences_fast_selection():
         )
 
         view_df = view_df[mask]
+
+    # Named view: selected columns and current filters, persistent in PostgreSQL.
+    with st.expander("👁️ Запазени изгледи / view dif doc", expanded=False):
+        try:
+            saved_config = load_saved_view("view dif doc")
+            if saved_config is None:
+                saved_config = {"columns": DIF_DOC_COLUMNS, "filters": DIF_DOC_FILTERS}
+                save_named_view("view dif doc", saved_config)
+        except Exception as exc:
+            saved_config = None
+            st.warning(f"Изгледът не може да се зареди от базата: {exc}")
+        view_columns = st.multiselect(
+            "Колони за view dif doc",
+            options=["✅ Избор"] + list(with_display_spacers(view_df).columns),
+            default=[c for c in (saved_config or {}).get("columns", DIF_DOC_COLUMNS) if c in ["✅ Избор"] + list(with_display_spacers(view_df).columns)],
+            key="dif_doc_columns_editor",
+        )
+        vc1, vc2, vc3 = st.columns(3)
+        with vc1:
+            if st.button("💾 Запази view dif doc", key="save_dif_doc"):
+                cfg = {"columns": view_columns, "filters": {k: st.session_state.get(k, v) for k, v in DIF_DOC_FILTERS.items()}}
+                try:
+                    save_named_view("view dif doc", cfg)
+                    st.success("Изгледът е запазен в базата.")
+                except Exception as exc:
+                    st.error(f"Грешка при запис: {exc}")
+        with vc2:
+            if st.button("👁️ Отвори view dif doc", key="open_dif_doc"):
+                if saved_config:
+                    st.session_state["dif_doc_apply_pending"] = saved_config.get("filters", {})
+                    st.session_state["dif_doc_view_active"] = True
+                    st.rerun()
+                else:
+                    st.warning("Първо запази изгледа.")
+        with vc3:
+            if st.button("↩️ Стандартна таблица", key="close_dif_doc"):
+                st.session_state["dif_doc_view_active"] = False
+                st.rerun()
+    if st.session_state.get("dif_doc_view_active"):
+        active_config = saved_config or {"columns": DIF_DOC_COLUMNS}
+        shown = with_display_spacers(format_editor_dataframe(view_df.copy()))
+        visible_cols = [c for c in active_config.get("columns", DIF_DOC_COLUMNS) if c in shown.columns]
+        st.info("👁️ view dif doc: запазен изглед само за преглед. За редакция и масова смяна на статус използвай „Стандартна таблица“.")
+        st.dataframe(shown[visible_cols], use_container_width=True, hide_index=True, height=530)
+        return
 
     # ==================================================
     # MAIN DATA EDITOR WITH ROW SELECT
