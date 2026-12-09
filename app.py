@@ -2908,6 +2908,25 @@ def render_differences_fast_selection():
         .tolist()
     )
 
+    selection_key = "differences_bulk_selected_ids"
+    if selection_key not in st.session_state:
+        st.session_state[selection_key] = set()
+    if "differences_selection_revision" not in st.session_state:
+        st.session_state["differences_selection_revision"] = 0
+    filtered_ids = {x for x in original_visible_ids if x.isdigit()}
+    c_select, c_clear, c_info = st.columns([1.6, 1.2, 3])
+    with c_select:
+        if st.button("Избери всички по филтъра", key="select_all_filtered_differences", disabled=not filtered_ids):
+            st.session_state[selection_key] = set(st.session_state[selection_key]) | filtered_ids
+            st.session_state["differences_selection_revision"] += 1
+            st.rerun()
+    with c_clear:
+        if st.button("Изчисти избора", key="clear_filtered_differences_selection"):
+            st.session_state[selection_key] = set()
+            st.session_state["differences_selection_revision"] += 1
+            st.rerun()
+    with c_info:
+        st.caption(f"По филтъра: {len(filtered_ids)} | Маркирани: {len(st.session_state[selection_key])}")
     formatted_display_df = format_editor_dataframe(display_df)
     display_df_for_editor = with_display_spacers(formatted_display_df)
 
@@ -2975,7 +2994,7 @@ def render_differences_fast_selection():
             ),
             **width_column_config,
         },
-        key="differences_editor_" + hashlib.md5(("|".join(original_visible_ids) + "|" + str(sorted(view_widths.items()))).encode("utf-8")).hexdigest()[:12]
+        key="differences_editor_" + hashlib.md5(("|".join(original_visible_ids) + "|" + str(sorted(view_widths.items())) + "|" + str(st.session_state["differences_selection_revision"])).encode("utf-8")).hexdigest()[:12]
     )
 
     edited_df = edited_df.loc[:, ~edited_df.columns.duplicated()].copy()
@@ -3010,7 +3029,7 @@ def render_differences_fast_selection():
         clear_bulk = st.button("✖ Изчисти отметките", key="clear_bulk_selection")
     if clear_bulk:
         st.session_state[selection_key] = set()
-        st.session_state.pop("differences_editor_" + hashlib.md5("|".join(original_visible_ids).encode("utf-8")).hexdigest()[:12], None)
+        st.session_state["differences_selection_revision"] += 1
         st.rerun()
     if apply_bulk:
         ids_to_update = sorted(int(x) for x in bulk_ids if str(x).isdigit())
@@ -3025,6 +3044,7 @@ def render_differences_fast_selection():
                 load_differences_database.clear()
                 st.session_state.differences_df = load_differences_database()
                 st.session_state[selection_key] = set()
+                st.session_state["differences_selection_revision"] += 1
                 st.success(f"✅ Статусът е променен на {count} реда: {bulk_status}")
                 st.rerun()
             except Exception as exc:
