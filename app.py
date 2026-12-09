@@ -2596,6 +2596,17 @@ with m6:
         st.session_state.page = "📊 Статистика"
 st.markdown("</div>", unsafe_allow_html=True)
 
+# Clear only the work queue of the page being left, not the shared Differences records.
+previous_queue_page = st.session_state.get("previous_queue_page", st.session_state.page)
+if previous_queue_page != st.session_state.page:
+    if previous_queue_page == "Счетоводство":
+        st.session_state.accounting_queue = st.session_state.accounting_queue.iloc[0:0].copy()
+        st.session_state.pop("accounting_queue_editor", None)
+    elif previous_queue_page == "Към Доставчик":
+        st.session_state.supplier_queue = st.session_state.supplier_queue.iloc[0:0].copy()
+        st.session_state.pop("supplier_queue_editor", None)
+st.session_state.previous_queue_page = st.session_state.page
+
 # ======================================================
 # GLOBAL DATA
 # ======================================================
@@ -3624,23 +3635,9 @@ elif st.session_state.page == "Счетоводство":
         len(st.session_state.accounting_queue)
     )
 
-    c1, c2, c3 = st.columns([1, 1, 5])
+    st.caption("Списъкът се изчиства автоматично при напускане на този раздел.")
 
-    with c1:
-
-        if st.button("🧹 Изчисти списъка"):
-
-            st.session_state.accounting_queue = pd.DataFrame(
-                columns=accounting_columns
-            )
-
-            st.success(
-                "Списъкът за счетоводство е изчистен."
-            )
-
-            st.rerun()
-
-    with c2:
+    with st.container():
 
         accounting_excel = io.BytesIO()
 
@@ -3801,19 +3798,9 @@ elif st.session_state.page == "Към Доставчик":
         len(st.session_state.supplier_queue)
     )
 
-    c1, c2 = st.columns([1, 1])
+    st.caption("Списъкът се изчиства автоматично при напускане на този раздел.")
 
-    with c1:
-
-        if st.button("🧹 Изчисти списъка"):
-
-            st.session_state.supplier_queue = pd.DataFrame(
-                columns=supplier_columns
-            )
-
-            st.rerun()
-
-    with c2:
+    with st.container():
 
         supplier_excel = io.BytesIO()
 
