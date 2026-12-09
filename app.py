@@ -2965,13 +2965,48 @@ def render_differences_fast_selection():
         )
     }
 
+    # Commit a changed status directly on editor change, without scanning/reloading
+    # the entire database. The callback runs after the cell is committed.
+    editor_key = "differences_editor_" + hashlib.md5(("|".join(original_visible_ids) + "|" + str(sorted(view_widths.items())) + "|" + str(st.session_state["differences_selection_revision"])).encode("utf-8")).hexdigest()[:12]
+    status_field = "СТАТУС - Попълва се от централата!"
+    def save_status_on_editor_change(widget_key, row_ids):
+        edits = st.session_state.get(widget_key, {}).get("edited_rows", {})
+        pending = []
+        for row_index, changes in edits.items():
+            if status_field not in changes:
+                continue
+            index = int(row_index)
+            if 0 <= index < len(row_ids) and str(row_ids[index]).isdigit():
+                pending.append((int(row_ids[index]), changes[status_field]))
+        if not pending:
+            return
+        try:
+            with get_engine().begin() as conn:
+                sql = text(f"UPDATE differences SET {quote_postgres_identifier(status_field)} = :status WHERE id = :id")
+                for row_id, status in pending:
+                    conn.execute(sql, {"id": row_id, "status": status or ""})
+            # Update the session copy so other pending editor changes remain intact.
+            current = st.session_state.differences_df
+            for row_id, status in pending:
+                current.loc[current["id"].map(clean_text).eq(str(row_id)), status_field] = status or ""
+            load_differences_database.clear()
+            st.session_state["status_save_notice"] = f"Запазен статус за {len(pending)} реда."
+        except Exception as exc:
+            st.session_state["status_save_error"] = str(exc)
+
+    if st.session_state.pop("status_save_error", None):
+        st.error("Неуспешен запис на статус. Презареди таблицата и опитай отново.")
+    if st.session_state.pop("status_save_notice", None):
+        st.toast("Статусът е записан.")
+
     edited_df = st.data_editor(
         display_df_for_editor,
         column_order=editor_column_order,
-        height=605,  # Approx. 15 visible data rows plus header and horizontal scrollbar.
+        # Up to 13 visible rows; filtered results use only the space they need.
+        height=38 + min(len(display_df_for_editor), 13) * 35 + 24,
         use_container_width=True,
         hide_index=True,
-        num_rows="dynamic",
+        num_rows="fixed",
         disabled=["id", "Празна L", "Празна S"],
         column_config={
             "✅ Избор": st.column_config.CheckboxColumn(
@@ -2995,11 +3030,22 @@ def render_differences_fast_selection():
             ),
             **width_column_config,
         },
-        key="differences_editor_" + hashlib.md5(("|".join(original_visible_ids) + "|" + str(sorted(view_widths.items())) + "|" + str(st.session_state["differences_selection_revision"])).encode("utf-8")).hexdigest()[:12]
+        key=editor_key,
+        on_change=save_status_on_editor_change,
+        args=(editor_key, tuple(original_visible_ids)),
     )
 
     edited_df = edited_df.loc[:, ~edited_df.columns.duplicated()].copy()
     edited_df = restore_editor_values(edited_df, display_df, formatted_display_df)
+    # A status already committed in the callback is not a pending autosave edit.
+    saved_statuses = st.session_state.differences_df.set_index("id")[status_field]
+    if status_field in edited_df.columns:
+        for idx in edited_df.index:
+            rid = clean_text(edited_df.at[idx, "id"])
+            if rid in saved_statuses.index:
+                current_status = clean_text(saved_statuses.loc[rid])
+                if clean_text(edited_df.at[idx, status_field]) == current_status:
+                    display_df.at[idx, status_field] = current_status
 
     if "id" not in edited_df.columns:
         edited_df.insert(
