@@ -2908,25 +2908,26 @@ def render_differences_fast_selection():
         .tolist()
     )
 
+    # Explicit select-all control applies to every row matching the current filters.
     selection_key = "differences_bulk_selected_ids"
-    if selection_key not in st.session_state:
-        st.session_state[selection_key] = set()
-    if "differences_selection_revision" not in st.session_state:
-        st.session_state["differences_selection_revision"] = 0
-    filtered_ids = {x for x in original_visible_ids if x.isdigit()}
-    c_select, c_clear, c_info = st.columns([1.6, 1.2, 3])
-    with c_select:
-        if st.button("Избери всички по филтъра", key="select_all_filtered_differences", disabled=not filtered_ids):
+    st.session_state.setdefault(selection_key, set())
+    st.session_state.setdefault("differences_selection_revision", 0)
+    filtered_ids = {x for x in original_visible_ids if x and x.isdigit()}
+    all_selected = bool(filtered_ids) and filtered_ids.issubset(st.session_state[selection_key])
+    select_all = st.checkbox(
+        f"Избери всички по активния филтър ({len(filtered_ids)} реда)",
+        value=all_selected,
+        key="select_all_filtered_" + str(st.session_state["differences_selection_revision"]),
+    )
+    if select_all != all_selected:
+        if select_all:
             st.session_state[selection_key] = set(st.session_state[selection_key]) | filtered_ids
-            st.session_state["differences_selection_revision"] += 1
-            st.rerun()
-    with c_clear:
-        if st.button("Изчисти избора", key="clear_filtered_differences_selection"):
-            st.session_state[selection_key] = set()
-            st.session_state["differences_selection_revision"] += 1
-            st.rerun()
-    with c_info:
-        st.caption(f"По филтъра: {len(filtered_ids)} | Маркирани: {len(st.session_state[selection_key])}")
+        else:
+            st.session_state[selection_key] = set(st.session_state[selection_key]) - filtered_ids
+        st.session_state["differences_selection_revision"] += 1
+        st.rerun()
+    st.caption(f"Маркирани: {len(st.session_state[selection_key])} | По текущия филтър: {len(filtered_ids & st.session_state[selection_key])} от {len(filtered_ids)}")
+
     formatted_display_df = format_editor_dataframe(display_df)
     display_df_for_editor = with_display_spacers(formatted_display_df)
 
@@ -3018,7 +3019,7 @@ def render_differences_fast_selection():
     st.caption(f"✅ Избрани редове: {len(bulk_ids)}. Отметките се пазят и при смяна на филтър.")
     bulk_col1, bulk_col2, bulk_col3 = st.columns([2, 1, 2])
     with bulk_col1:
-        bulk_status = st.selectbox("Нов статус за избраните редове", [x for x in STATUS_OPTIONS if x], key="bulk_status_target")
+        bulk_status = st.selectbox("Нов статус за избраните редове", [x for x in STATUS_OPTIONS if x], index=[x for x in STATUS_OPTIONS if x].index("Подадена"), key="bulk_status_target")
     with bulk_col2:
         st.write("")
         st.write("")
@@ -4557,7 +4558,6 @@ elif st.session_state.page == "📊 Статистика":
                 use_container_width=True,
                 hide_index=True
             )
-
         else:
             st.info(
                 "Няма данни за статистика по доставчик."
