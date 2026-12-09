@@ -482,6 +482,20 @@ def clean_text(value):
     return value.strip()
 
 
+def receipt_date_only(value):
+    """Remove time only from recognized Receipt Date values."""
+    original = clean_text(value)
+    if not original:
+        return original
+    match = re.fullmatch(r"(\d{1,2})\.(\d{1,2})\.(\d{4})(?:\s+\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?)?", original)
+    if match:
+        try:
+            return datetime(int(match.group(3)), int(match.group(2)), int(match.group(1))).strftime("%d.%m.%Y")
+        except ValueError:
+            return original
+    parsed = pd.to_datetime(original, errors="coerce", dayfirst=True)
+    return parsed.strftime("%d.%m.%Y") if pd.notna(parsed) else original
+
 def normalize_key(value):
     value = clean_text(value)
     value = value.upper()
@@ -2075,7 +2089,7 @@ def read_new_claims_upload(uploaded_file):
     result["QTY"] = sheet1["Quantity"]
 
     # Последни колони от Sheet1
-    result["Receipt Date"] = sheet1.get("Receipt Date", "")
+    result["Receipt Date"] = sheet1["Receipt Date"].map(receipt_date_only)
 
     result["Brand"] = sheet1.get("Brand", "")
 
