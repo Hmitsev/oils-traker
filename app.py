@@ -88,6 +88,7 @@ DIFFERENCES_COLUMNS = [
     "Brand",
     "PM Responsible",
     "Допълнителен коментар",
+    "Доставка №",
 ]
 
 # Празни визуални колони за Excel-подобно подреждане.
@@ -2014,6 +2015,27 @@ def read_new_claims_upload(uploaded_file):
             return diff_lookup_receipt_internal[fallback_key].popleft()
         return "0"
 
+    # Delivery number comes from column B of the Разлики sheet.
+    # The other identically named column (H) is not the requested number.
+    delivery_col = "Доставка №"
+    delivery_by_full = {}
+    delivery_by_internal = {}
+    for _, source_row in diff_sheet.iterrows():
+        receipt_key = normalize_key(source_row.get("Номер прием", ""))
+        item_key = normalize_key(source_row.get("Вътрешен №", ""))
+        active_key = normalize_key(source_row.get("Активен №", ""))
+        delivery_number = clean_text(source_row.get(delivery_col, ""))
+        if not delivery_number:
+            continue
+        delivery_by_full.setdefault((receipt_key, item_key, active_key), delivery_number)
+        if item_key:
+            delivery_by_internal.setdefault((receipt_key, item_key), delivery_number)
+    def delivery_number_for_row(receipt, item, active):
+        receipt_key = normalize_key(receipt)
+        item_key = normalize_key(item)
+        active_key = normalize_key(active)
+        return delivery_by_full.get((receipt_key, item_key, active_key),
+                                    delivery_by_internal.get((receipt_key, item_key), ""))
     # ==================================================
     # ОСНОВНА ТАБЛИЦА
     # ==================================================
@@ -2099,6 +2121,11 @@ def read_new_claims_upload(uploaded_file):
     result["Difference"] = sheet1.apply(
      get_difference_for_row,
      axis=1
+    )
+    result["Доставка №"] = sheet1.apply(
+        lambda row: delivery_number_for_row(row.get("Receipt No", ""),
+                                            row.get("Item No", ""),
+                                            row.get("Active No", "")), axis=1
     )
 
     # ==================================================
@@ -2246,6 +2273,7 @@ def read_new_claims_upload(uploaded_file):
         extra_row["Допълнителен коментар"] = clean_text(
             get_row_value(diff_row, "Коментар", "")
         )
+        extra_row["Доставка №"] = clean_text(get_row_value(diff_row, delivery_col, ""))
 
         extra_rows.append(extra_row)
 
