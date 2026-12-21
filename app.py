@@ -341,7 +341,7 @@ st.markdown(
     background: rgba(255,255,255,0.92);
 }}
 
-.stButton > button {{
+.stButton > button, a[data-testid="stLinkButton"] {{
     width: 100%;
     min-height: 60px;
     border: 3px solid #111;
@@ -352,7 +352,7 @@ st.markdown(
     font-size: 16px;
 }}
 
-.stButton > button:hover {{
+.stButton > button:hover, a[data-testid="stLinkButton"]:hover {{
     border: 3px solid #ff4b4b;
     color: #ff4b4b;
     background: #fff7f7;
@@ -2564,14 +2564,14 @@ st.markdown('</div>', unsafe_allow_html=True)
 
 st.markdown('<div class="menu-wrapper">', unsafe_allow_html=True)
 
-m1, m2, m3, m4, m5, m6 = st.columns([1, 1, 1, 1, 1, 1])
+m1, m2, m3, m4, m5, m6, m7 = st.columns(7)
 
 with m1:
     if st.button("📋 Разлики"):
         st.session_state.page = "Разлики"
 
 with m2:
-    if st.button("➕ New Claims"):
+    if st.button("➕ НОВИ РАЗЛИКИ"):
         if st.session_state.get("page") != "New Claims":
             st.session_state.preview_claims_df = pd.DataFrame(
                 columns=DIFFERENCES_COLUMNS
@@ -2580,20 +2580,22 @@ with m2:
         st.session_state.page = "New Claims"
 
 with m3:
-    if st.button("💰 Счетоводство"):
+    if st.button("💰 Към счетоводство"):
         st.session_state.page = "Счетоводство"
 
 with m4:
     if st.button("📦 Към Доставчик"):
         st.session_state.page = "Към Доставчик"
 
-with m5:
+with m7:
     if st.button("⚙️ Админ"):
         st.session_state.page = "Админ"
 
-with m6:
+with m5:
     if st.button("📊 Статистика"):
         st.session_state.page = "📊 Статистика"
+with m6:
+    st.link_button("🔗 Към програма В01", "https://leads-academy-intercars.com/login", use_container_width=True)
 st.markdown("</div>", unsafe_allow_html=True)
 
 # Clear only the work queue of the page being left, not the shared Differences records.
@@ -3460,7 +3462,7 @@ if st.session_state.page == "Разлики":
 
 elif st.session_state.page == "New Claims":
 
-    st.markdown('<div class="section-title">➕ New Claims / Upload нови разлики</div>', unsafe_allow_html=True)
+    st.markdown('<div class="section-title">➕ НОВИ РАЗЛИКИ / Качване на файл</div>', unsafe_allow_html=True)
 
 
     if "claims_upload_nonce" not in st.session_state:
