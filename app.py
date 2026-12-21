@@ -2119,64 +2119,42 @@ def read_new_claims_upload(uploaded_file):
 
         return value
 
+    # Match the same receipt and item, not just an item found in another receipt.
     sheet1_keys_full = set()
     sheet1_keys_internal = set()
-
+    supplier_names_by_vendor = {}
     for _, sheet1_row in sheet1.iterrows():
-        sheet1_internal = normalize_key(
-            sheet1_row.get("Item No", "")
-        )
-
-        sheet1_active = normalize_key(
-            sheet1_row.get("Active No", "")
-        )
-
-        sheet1_full_key = sheet1_internal + "||" + sheet1_active
-
-        if sheet1_internal or sheet1_active:
-            sheet1_keys_full.add(sheet1_full_key)
-
-        if sheet1_internal:
-            sheet1_keys_internal.add(sheet1_internal)
-
-    # Разликите може да съдържат цялата история. Добавяме външни
-    # редове само ако Номер прием присъства в текущия Sheet1.
-    sheet1_receipt_keys = {
-        normalize_key(value)
-        for value in sheet1["Receipt No"].tolist()
-        if normalize_key(value)
-    }
-
+        receipt = normalize_key(sheet1_row.get("Receipt No", ""))
+        internal = normalize_key(sheet1_row.get("Item No", ""))
+        active = normalize_key(sheet1_row.get("Active No", ""))
+        vendor = normalize_key(sheet1_row.get("Buy-from Vendor No_", ""))
+        supplier_name = clean_text(sheet1_row.get("Vendor Name", ""))
+        if vendor and supplier_name and vendor not in supplier_names_by_vendor:
+            supplier_names_by_vendor[vendor] = supplier_name
+        if receipt and (internal or active):
+            sheet1_keys_full.add((receipt, internal, active))
+        if receipt and internal:
+            sheet1_keys_internal.add((receipt, internal))
+    # Each uploaded file is a new set of discrepancies. Do not require its
+    # receipt numbers to appear in Sheet1.
     extra_rows = []
 
     for _, diff_row in diff_sheet.iterrows():
         diff_receipt_key = normalize_key(
             get_row_value(diff_row, "Номер прием", "")
         )
-        if diff_receipt_key not in sheet1_receipt_keys:
-            continue
-
         diff_internal = normalize_key(
             get_row_value(diff_row, "Вътрешен №", "")
         )
-
         diff_active = normalize_key(
             get_row_value(diff_row, "Активен №", "")
         )
-
-        diff_full_key = diff_internal + "||" + diff_active
-
-        already_in_sheet1 = False
-
-        if diff_full_key in sheet1_keys_full:
-            already_in_sheet1 = True
-
-        if diff_internal and diff_internal in sheet1_keys_internal:
-            already_in_sheet1 = True
-
-        if already_in_sheet1:
+        if not (diff_internal or diff_active):
             continue
-
+        if (diff_receipt_key, diff_internal, diff_active) in sheet1_keys_full:
+            continue
+        if diff_internal and (diff_receipt_key, diff_internal) in sheet1_keys_internal:
+            continue
         diff_supplier = clean_text(
             get_row_value(diff_row, "Доставчик", "")
         )
@@ -2188,6 +2166,11 @@ def read_new_claims_upload(uploaded_file):
         diff_receipt_no = clean_text(
             get_row_value(diff_row, "Номер прием", "")
         )
+        # For zero-invoice rows, the exact vendor name in Sheet1 wins.
+        # Never substitute a name from a different Vendor No.
+        canonical_supplier = supplier_names_by_vendor.get(normalize_key(diff_vendor_no))
+        if canonical_supplier:
+            diff_supplier = canonical_supplier
 
         diff_quantity = clean_text(
             get_row_value(diff_row, "Quantity", "")
