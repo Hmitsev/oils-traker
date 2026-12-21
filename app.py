@@ -2810,11 +2810,6 @@ def render_differences_fast_selection():
             use_container_width=True
         )
 
-    with f5:
-        st.write("")
-        st.write("")
-        st.info("💾 AUTO")
-
     filters_active = (
         search.strip() != ""
         or diff_status_filter != "Всички"
