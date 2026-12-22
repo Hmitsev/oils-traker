@@ -3491,6 +3491,28 @@ elif st.session_state.page == "New Claims":
                 columns=DIFFERENCES_COLUMNS
             )
             st.session_state.active_claims_upload_hash = current_upload_hash
+            st.session_state.pop("claims_duplicate_report", None)
+
+    # Duplicate check is informational only and never changes imported rows.
+    def inspect_uploaded_internal_duplicates(file_bytes):
+        report = []
+        for sheet_name, column in (("Sheet1", "Item No"), ("Разлики", "Вътрешен №")):
+            source = pd.read_excel(io.BytesIO(file_bytes), sheet_name=sheet_name,
+                                   dtype=object, engine="openpyxl")
+            source = normalize_columns(source)
+            if column not in source.columns:
+                continue
+            values = source[column].map(clean_text)
+            keys = values.map(normalize_key)
+            valid = keys.ne("")
+            counts = keys[valid].value_counts()
+            for key in counts[counts > 1].index:
+                positions = [int(i) + 2 for i in range(len(keys)) if valid.iloc[i] and keys.iloc[i] == key]
+                first_value = values.iloc[positions[0] - 2]
+                report.append({"Лист": sheet_name, "Вътрешен номер": first_value,
+                               "Excel редове": ", ".join(map(str, positions)),
+                               "Повторения": len(positions)})
+        return report
 
     c1, c2, c3 = st.columns([1.2, 1.2, 5])
 
@@ -3508,7 +3530,24 @@ elif st.session_state.page == "New Claims":
         else:
             st.session_state.preview_claims_df = parsed.copy()
             st.success(
-                f"Подготвени редове за добавяне: {len(parsed)}")   
+                f"Подготвени редове за добавяне: {len(parsed)}")
+            try:
+                st.session_state.claims_duplicate_report = inspect_uploaded_internal_duplicates(
+                    uploaded_claims_file.getvalue())
+            except Exception as exc:
+                st.session_state.claims_duplicate_report = None
+                st.warning(f"Проверката за дублирани номера не успя: {exc}")   
+
+    if not st.session_state.preview_claims_df.empty:
+        duplicate_report = st.session_state.get("claims_duplicate_report")
+        if duplicate_report is not None:
+            if duplicate_report:
+                st.warning(f"⚠️ Открити дублирани вътрешни номера: {len(duplicate_report)}")
+                for entry in duplicate_report:
+                    st.write(f"**{entry['Лист']}: {entry['Вътрешен номер']}** "
+                             f"(редове {entry['Excel редове']}; {entry['Повторения']} повторения)")
+            else:
+                st.success("✅ Няма дублирани вътрешни номера в Sheet1 и Разлики.")
 
     preview_df = st.session_state.preview_claims_df.copy()
     preview_df = preview_df.loc[:, ~preview_df.columns.duplicated()].copy()
@@ -3592,6 +3631,7 @@ elif st.session_state.page == "New Claims":
                 columns=DIFFERENCES_COLUMNS
             )
             st.session_state.pop("active_claims_upload_hash", None)
+            st.session_state.pop("claims_duplicate_report", None)
             st.session_state.claims_upload_nonce += 1
 
             st.success(
